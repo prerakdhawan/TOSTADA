@@ -1,4 +1,8 @@
 # Changelog
+
+# 0.5.2 - 2026-11-22
+- Building the K-grid only once during optimization initialization.
+
 ## 0.5.1 - 2026-11-15
 - Modified expressions for structure factor, pair correlation and their subsequent metrics for complex weights
 
