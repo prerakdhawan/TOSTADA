@@ -31,12 +31,35 @@ dl.py.function > dt .sig-prename {
     color: inherit;
 }
 
+.rst-content code.literal,
+.rst-content tt.literal {
+    color: inherit;
+    font-weight: normal;
+}
+
+.rst-content dl.field-list strong + code.xref,
+.rst-content dl.field-list strong + a > code.xref {
+    color: #ad442f !important;
+}
+
+/*
+.rst-content dl.field-list code.xref,
+.rst-content dl.field-list > dd em {
+    color: #8d3600 !important; 
+    font-style: inherit;
+}
+*/
+
 /* sidebar: hide the class entries, keep the sections and their methods */
 .wy-menu-vertical li:has(> a[href$="#tostada.pointprocess.Pointprocess"]),
 .wy-menu-vertical li:has(> a[href$="#tostada.phaseprocess.Phaseprocess"]),
 .wy-menu-vertical li:has(> a[href$="#tostada.PointDistribution.PointDistribution"]),
 .wy-menu-vertical li:has(> a[href$="#tostada.PhaseDistribution.PhaseDistribution"]) {
     display: none;
+}
+
+.wy-nav-content {
+    max-width: 1200px; 
 }
 
 

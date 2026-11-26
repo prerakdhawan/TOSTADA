@@ -144,6 +144,8 @@ The core classes for studying these distributions are:
     .. automethod:: tostada.PointDistribution.PointDistribution.compute_morphology
 
     .. automethod:: tostada.PointDistribution.PointDistribution.get_morphological_parameters
+    
+    .. automethod:: tostada.PointDistribution.PointDistribution.filter_polygons
 
     .. automethod:: tostada.PointDistribution.PointDistribution.getMk_theory
 ```

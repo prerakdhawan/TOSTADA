@@ -32,16 +32,17 @@ except Exception as e:
     
 class PointDistribution:
     """
-    TODO: Verify: Attributes
-
     Create a point-distribution object from a given point-cloud of particle/pore positions in 2D/3D. 
 
     Parameters
     ----------
-    positions : N x 3 ndarray
+    positions : numpy.ndarray
+        Array of shape (N, 2) for 2D or (N, 3) for 3D, where N is the number of particles.
         Positions of particles in a 2D or 3D box. 
+
     diameter : float
         Diameter of each particle
+
     BoxSize : list
         Size of the computational domain along each axes as [Lx,Ly,Lz]. If Lz=0, assumes a 2D instance.
 
@@ -49,18 +50,25 @@ class PointDistribution:
     ----------
     is_3D : bool
         True if the positions have more than one distinct z-value.
+
     ndim : int
         Number of dimensions (2 or 3).
+
     Lx : float
         Extent of the point arrangement along each axis
+
     Ly : float
         Extent of the point arrangement along each axis
+
     Lz : float
         Extent of the point arrangement along each axis
+
     totalparticles : int
         Total number of particles.
+
     particledensity : float
         Number of particles per area (2D) or volume (3D).
+
     dmean : float
         Mean inter-particle distance.
     """
@@ -84,16 +92,26 @@ class PointDistribution:
         self.dmean = 1/np.power(self.particledensity,1/self.ndim) #mean inter-particle distance
 
     def build_tree(self, is_periodic=True, z_periodicity = False):
-        """
+        r"""
         Build a k-nearest neighbour distance tree for the given positions in 2D/3D with/without periodic boundaries.
 
         Parameters
         ----------
         is_periodic : bool
             Should the tree assume periodic boundaries. NOTE : Creating a periodic tree does not imply the point distribution will obey the periodic condition as it is process-dependent.
+
         z_periodicity : bool
             Should the system obey periodic boundaries along z-direction. NOTE : a 3D object need not necessarily obey this as the system may be finite thickness along this dimension.
+
+        Returns
+        -------
+        tree : cKDTree
+            The constructed k-nearest neighbour distance tree.
+
+        positions : numpy.ndarray
+            The positions used to build the tree, with shape (N, 2) for 2D or (N, 3) for 3D.
         """
+        #TODO: is_periodic=True (default) fails. 2D: ValueError (boxsize has 3 entries, data 2 columns). 3D: ValueError for centered positions (negative values).
         positions = self.positions[:,:3] if self.is_3D else self.positions[:,:2]
         if (is_periodic):
             tree = cKDTree(positions, boxsize=[self.BoxSize[0],self.BoxSize[1],self.BoxSize[2]*z_periodicity])
@@ -130,9 +148,9 @@ class PointDistribution:
         return A 
         
     def ReciprocalSpace(self,kmax,dkx=None,**kwargs):
-        """
+        r"""
         Computes the reciprocal space response of the given point-distribution. For details, refer to Sk_jax_custom.
-        Identical to :meth:`ReciprocalSpace <tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace>` in :class:`~tostada.PhaseDistribution.PhaseDistribution`. 
+        Similar to :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace()` in :class:`~tostada.PhaseDistribution.PhaseDistribution`. 
 
         Parameters
         ----------
@@ -140,44 +158,102 @@ class PointDistribution:
         kmax : float
             Maximum wave-vector for the S(q) computation.
         
-        dkx : float
-            Reciprocal-space resolution.
+        dkx : float, default: ``2*np.pi/self.BoxSize[0]``
+            Resolution for averaging, see :meth:`~tostada.Statistics.angular_average`.
 
-        **kwargs
-            Additional arguments for how to compute S(q):
+        **kwargs : dict, optional
+            Additional argument passed to :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom()`:
 
-            - **batch_size** (`int`): How to chunk the (qx,qy,qz,x,y,z) mesh for the computation. For large kmax or large spatial domains, use a large batch_size to avoid memory overload 
+            - **batch_size_fac** (`int`, `default: 100`)
 
         Returns
         -------
-
-        Sq: array_like
+        Sq : jax.Array
+            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D, see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
             StructureFactor (2D or 3D) along with it's reciprocal space vectors.
-        Sq_averaged : array_like
+        Sq_averaged : numpy.ndarray
+            Array of shape ``(n_q, 2)``, where ``n_q`` is the number of non-empty radial bins. First column: q, second column: angular average of S(q).
             Angular-average of the StructureFactor computed in Statistics.py.
-
         """
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
-        batch_size=kwargs.get('batch_size',100)
-        self.Sq = self.Sk_jax_custom(kmax=kmax,batch_size_fac=batch_size)
+        batch_size_fac=kwargs.get('batch_size_fac',100)
+        self.Sq = self.Sk_jax_custom(kmax=kmax,batch_size_fac=batch_size_fac)
         self.Sq_averaged = stats.angular_average(self.Sq,dkx)
         self.Sq_averaged = self.Sq_averaged[~np.isnan(self.Sq_averaged).any(axis=1)] #removes nan elements
         return self.Sq,self.Sq_averaged
     
     def RealSpaceCorrelations(self,dr=None):
+        r"""
+        Computes the real-space correlation function (two-point correlation function) and its angular average.
+        For details, refer to :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`.
+
+        Parameters
+        ----------
+        dr : float, default: ``np.sqrt(2)*6*self.dmean/100``
+            Bin width of the angular average, see :meth:`~tostada.Statistics.angular_average`.
+            It does not change the resolution of ``G2r``, which is computed with the default values of
+            :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`.
+
+        Returns
+        -------
+        G2r : jax.Array
+            Array of shape ``(3, n_bins, n_bins)`` in 2D or ``(4, n_bins, n_bins, n_bins)`` in 3D.
+            ``G2r[:-1]`` are the grids of the difference vector components (left bin edges) and
+            ``G2r[-1]`` is the pair correlation.
+        G2r_averaged : numpy.ndarray
+            Array of shape ``(n_r, 2)``, where ``n_r`` is the number of radial bins.
+            First column: distance r, second column: angular average of :math:`G_2`.
         """
-        Computes real-space correlation function (two-point correlation function). For details, refer to :meth:`Pair_correlation() <tostada.PointDistribution.PointDistribution.Pair_correlation>` method.
-        """
+        #TODO: G2r[0] and G2r[1] are swapped relative to G2r[-1], see Pair_correlation.
         dr = np.sqrt(2)*6*self.dmean/100 if dr is None else dr
+        #TODO: Pass dr to Pair_correlation()?
         self.G2r = self.Pair_correlation()
         self.G2r_averaged = stats.angular_average(self.G2r,dr)
         return self.G2r,self.G2r_averaged
     
     def Hyperuniformity_data(self,hud_class=False,kmax=80,dkx=None,pad=1,roi=10,fwhm=True,**kwargs):
         r"""
-        Spectral width (FWHM) and Hyperuniformity index of the point distribution. See Statistics.py for further details. 
+        Computes the spectral width (FWHM) and Hyperuniformity index of the point distribution. See :meth:`~tostada.Statistics.fwhm_and_H()` for further details.
+
         Note: FWHM may not always be meaningfull for point-distributions as a measure of spectral width here since :math:`S(q) \to 1` for :math:`q>>0`
+
+        Parameters
+        ----------
+        hud_class : bool, default: False
+            Passed to :meth:`~tostada.Statistics.fwhm_and_H()`, see its documentation for details.
+
+        kmax : float, default: 80
+            Maximum wave-vector for the S(q) computation.
+
+        dkx : float, default: 2*np.pi/self.BoxSize[0]
+            Passed to :meth:`~tostada.PointDistribution.PointDistribution.ReciprocalSpace()`, for details see :meth:`~tostada.PointDistribution.PointDistribution.ReciprocalSpace()`.
+
+        pad : int, default: 1
+            Passed to :meth:`~tostada.Statistics.fwhm_and_H()`, see its documentation for details.
+
+        roi : int, default: 10
+            Passed to :meth:`~tostada.Statistics.fwhm_and_H()`, see its documentation for details.
+
+        fwhm : bool, default: True
+            Whether to compute the full width at half maximum.
+
+        **kwargs
+            Additional arguments passed to :meth:`~tostada.Statistics.fwhm_and_H()`:
+
+            - **q_ind_max** (``int``, `default:` ``4``)
+            - **smooth** (``bool``, `default:` ``False``)
+            - **smooth_window** (``int``, `default:` ``5``)
+            - **peak_factor** (``float``, `default:` ``0.5``)
+            - **fit_param** (``bool``, `default:` ``False``)
+
+        Returns
+        -------
+        Hdata : numpy.ndarray or float
+            Array of shape ``(2,)`` containing ``[fwhm, H]``, or of shape ``(4,)`` containing ``[fwhm, H, A, alpha]`` if ``hud_class`` is ``True``.
+            If ``fwhm`` and ``hud_class`` are both ``False``, ``H`` is returned as float.
+            HData including hyperuniformity index and optionally the spectral width (FWHM) and additional fitting parameters. See :meth:`~tostada.Statistics.fwhm_and_H()` for details.
         """
+        #TODO: fwhm=False together with hud_class=True raises an IndexError at Hdata[3].
         #if not hasattr(self, 'Sq_averaged'):
         q_ind_max = kwargs.get('q_ind_max',4)
         smooth = kwargs.get('smooth',False)
@@ -186,7 +262,7 @@ class PointDistribution:
         fit_param = kwargs.get('fit_param',False)
 
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
-        Sq = self.ReciprocalSpace(kmax,dkx)
+        Sq, _ = self.ReciprocalSpace(kmax,dkx)
         Hdata = stats.fwhm_and_H(self.Sq_averaged,hud_class=hud_class,smooth=smooth,
                                  smooth_window=smooth_window,peak_factor=peak_factor,
                                  pad=pad,roi=roi,fwhm=fwhm,q_ind_max=q_ind_max,fit_param=fit_param)
@@ -211,38 +287,81 @@ class PointDistribution:
 
         Parameters
         ----------
-        q_max : float
-            Largest q used for computing S(q)
-        q_threshold : float
-            Largest q used for the summation. Default : sqrt(2) * q_max
-        pad : int
-            First M values from S[0,0] that need to be ignored. Default : 0
-        **kwargs
-            - **pre_factor** (`float`): Normalization for the metric. Default : 1
+        kmax : float, default: 80
+            Maximum wave-vector for the S(q) computation.
+
+        q_threshold : float, default: None
+            Largest q used for the summation (exclusive) in :meth:`~tostada.Statistics.tau()`. If None, uses the maximum q in `self.Sq_averaged`, therefore dependent on `kmax`. 
+
+        pad : int, default: 0
+            Passed to :meth:`~tostada.Statistics.tau()`, see its documentation for details.
+
+        **kwargs : dict, optional
+            Additional argument passed to :meth:`~tostada.Statistics.tau()`:
+
+            - **pre_factor** (``float``, `default`: ``1``)
         
         Returns
         -------
         tau : float
-            Translational order metric
+            Translational order metric :math:`\tau`
         """
+        #TODO: Equation doesn't match the implementation in stats.tau. The docstring currently states |S(q)|^2, but stats.tau integrates |(S(q)-1)/rho|^2 and divides by omega_d.
         pre_factor = kwargs.get('pre_factor',1)
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
-        Sq = self.ReciprocalSpace(kmax,dkx)
+        Sq, _ = self.ReciprocalSpace(kmax,dkx)
         q_threshold = np.nanmax(self.Sq_averaged[:,0]) if q_threshold is None else q_threshold
         tau = stats.tau(self.Sq_averaged,spectrum_type='sq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor, rho = self.particledensity)
         return tau
     
-    def Dmean_from_q(self,factor=np.sqrt(3)/2,kmax=100):
-        """
-        Calculate mean center-to-center distance of objects from structure factor S(q).
+    def Dmean_from_q(self,factor=2/np.sqrt(3),kmax=100):
+        r"""
+        Calculate mean center-to-center distance of objects from structure factor S(q). See :meth:`~tostada.Statistics.dmean_from_qpeak()` for further details.
+
+        Parameters
+        ----------
+        factor : float, default: 2/np.sqrt(3)
+            Passed to :meth:`~tostada.Statistics.dmean_from_qpeak()`.
+        kmax : float, default: 100
+            Maximum wave-vector for the S(q) computation. Is only used if :class:`~tostada.PointDistribution.PointDistribution` does not already have ``Sq_averaged`` computed.
+
+        Returns
+        -------
+        Dmean : float32-Array
+            Array of shape (1,). Mean center-to-center distance of objects.
         """
         if not hasattr(self, 'Sq_averaged'):
-            Sq = self.ReciprocalSpace(kmax=kmax)
+            Sq, _ = self.ReciprocalSpace(kmax=kmax)
         Dmean = stats.dmean_from_qpeak(self.Sq_averaged,factor=factor)
         print ('Mean center-to-center distance = {d}'.format(d=Dmean))
         return np.float32(Dmean)
 
     def get_morphological_parameters(self,**kwargs):
+        r"""
+        Compute morphological parameters (size and shape of the individual cells/pores) of the
+        point distribution using Voronoi or trivalent tessellation.
+
+        Parameters
+        ----------
+        **kwargs : dict, optional
+            Keyword arguments:
+
+            - **method** (``str``, `default`: 'voronoi'): Tessellation method ('voronoi' or 'trivalent').
+            - **pad** (``float``, `default`: ``1``): Padding for the computation.
+            - **resolution** (``float``, `default`: ``0.01``): Resolution for the tessellation.
+            - **rad** (``int``, `default`: ``2``): Side length in pixels of the square dilation footprint used in the tessellation.
+            - **level** (``float``, `default`: ``0.05``): Level for contour finding.
+            - **tolerance** (``float``, `default`: ``1``): Tolerance for polygon approximation.
+
+        Returns
+        -------
+        selected_polygons : list of numpy.ndarray
+            Polygons of the cells, one per particle. List of length ``N``, each polygon is an array of shape ``(n, 1, 2)``.
+        positions : numpy.ndarray
+            Array of shape ``(M, 2)`` containing the centroids of the cells. ``M`` can be smaller than the number of polygons ``N``.
+        properties : numpy.ndarray
+            Object array of shape ``(M,)`` with ``RegionProperties`` objects, one per region, see :func:`~skimage.measure.regionprops`.
+        """
         pad = kwargs.get('pad',1)
         method = kwargs.get('method','voronoi')
         resolution = kwargs.get('resolution',0.01)
@@ -280,6 +399,25 @@ class PointDistribution:
         return selected_polygons, positions, np.array(properties)
     
     def filter_polygons(self,polygons):
+        r"""
+        Assign one cell polygon to each particle.
+
+        For each particle, the polygon containing it is chosen. If several unused polygons
+        contain the particle, the one with the closest centroid is taken. If none contains it,
+        the unused polygon with the closest centroid is taken. Each polygon is assigned only once.
+
+        Parameters
+        ----------
+        polygons : list of numpy.ndarray
+            Cell polygons (contours), each of shape (n, 1, 2), in the coordinate frame of the
+            tessellated box.
+
+        Returns
+        -------
+        chosen : list of numpy.ndarray
+            One polygon per particle, in the same order as ``self.positions``.
+            List of length ``N``, each polygon is an array of shape ``(n, 1, 2)``.
+        """
         def point_in_poly(pt, poly):
             return Path(np.asarray(poly)).contains_point(pt)
         
@@ -325,7 +463,7 @@ class PointDistribution:
         """
         Construct a :class:`~tostada.Statistics.Morphology` object containing the shape properties of the objects/voids. 
         Currently, yields center-of-mass (comparable to `self.positions`) of each arbitrarily shaped object/void, their interfacial length (perimeter) 
-        and the shape descriptors capturing the local s-fold symmetries in the system. See tostada.Statistics for further details.
+        and the shape descriptors capturing the local s-fold symmetries in the system. See :class:`~tostada.Statistics.Morphology` for further details.
 
         Parameters
         ----------
@@ -333,10 +471,12 @@ class PointDistribution:
         smax : int
             Maximum order until which the structure metrics are to be evaluated. For example, smax=6 captures q0, q1, ..., q6. 
 
+        **kwargs : dict, optional
+            Additional keyword arguments to be passed to the :class:`~tostada.Statistics.Morphology` constructor. See :meth:`~tostada.PointDistribution.PointDistribution.get_morphological_parameters` for valid keyword arguments.
+
         Returns
         -------
-
-        Mor : Morphology object
+        Mor : :class:`~tostada.Statistics.Morphology`
             This object contains information about the center-of-masses of detected objects, their coordinates as well as their normalized Minkowski structure metrics.
             The detected objects can be visualized using :meth:`~tostada.plot_util.Visualize.plot_detected_polygons()`
         
@@ -389,16 +529,19 @@ class PointDistribution:
         
         Parameters
         ----------
-        copies : int
+        copies : int, default: 1
             Number of copies along each dimension
-        cell_size : list
-            List of length self.ndim containing the unit cell sizes for each dimension. If None, uses BoxSize[0],BoxSize[1],BoxSize[2] for translations.
+        cell_size : list, default: None
+            List of length self.ndim containing the unit cell sizes for each dimension. If None, uses ``self.BoxSize[0]``, ``self.BoxSize[1]``, ``self.BoxSize[2]`` for translations.
+        return_dist : bool, default: False
+            If True, returns a :class:`~tostada.PointDistribution.PointDistribution` object representing the tessellated distribution. 
                     
         Returns
         -------    
-        tesselated : numpy.ndarray
-            Array of shape ((2*copies+1)**ndim * N, 3) of tessellated positions.
+        tesselated : numpy.ndarray or :class:`~tostada.PointDistribution.PointDistribution`
+            Array of shape ``((2*copies+1)**ndim * N, 3)`` of tessellated positions. If ``return_dist`` is ``True``, this will be a :class:`~tostada.PointDistribution.PointDistribution` object instead.
         """
+        #TODO: return_dist=True: BoxSize is only correct for copies=1, because tesselate_BoxSize() is called without copies.
         cell_size = cell_size if cell_size is not None else self.BoxSize
         #cell_sizes = np.array(cell_sizes)
         ranges = [np.arange(-copies, copies + 1) for _ in range(self.ndim)]
@@ -425,23 +568,26 @@ class PointDistribution:
         Returns
         -------
         tesselated_box : numpy.ndarray
-            New boxSize after tesselation. NewBoxSize = (2*copies + 1) * [Lx,Ly,Lz]
+            Array of shape ``(3,)``.
+            New boxSize after tesselation. NewBoxSize = ``(2*copies + 1) * self.BoxSize``
         """
         return (2*copies + 1) * np.array(self.BoxSize)
 
     def Hermitiansymmetry(self, data):
-        """
-        Uses Hermitian Symmetry for creating full data in 2D/3D. Currently only used for StructureFactor for :math:`S(-k) = S(k).`
+        r"""
+        Uses Hermitian Symmetry for creating full data in 2D/3D. Currently only used for StructureFactor for :math:`S(-k) = S(k)`.
         For mapping vectors (without the symmetry), the signs are flipped.
 
         Parameters
         ----------
-        data : numpy.ndarray
-            half-arrays to be extruded with symmetry condition. data[0], data[1], ... are mapping vectors and data[-1] is array with hermitian symmetry.
+        data : jax.Array
+            Array of shape ``(3, n_ky, n_kx)`` in 2D or ``(4, n_ky, n_kx, n_kz)`` in 3D. Half-arrays to be extruded with symmetry condition. ``data[0]``, ``data[1]``, ... are mapping vectors and ``data[-1]`` is array with hermitian symmetry.
 
         Returns
         -------
-
+        Data_full : jax.Array
+            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D.
+            Full data array after applying Hermitian symmetry.
         """
         Data_full = []
         for i in range(data.shape[0]):
@@ -475,26 +621,44 @@ class PointDistribution:
         return jnp.asarray(Data_full)
 
     def Sk_jax_custom(self,kmax,custom_pos=None,dkx=None,dky=None,dkz=None,k_vecs=None,batch_size_fac=30):
-        """
+        r"""
         Compute the Structure Factor of the point-distribution in 2D or 3D using Hermitian Symmetry. Also CUDA enabled for 3D point-distributions. 
         For optimizations, use gradients of this function.
 
         Parameters
         ----------
         kmax : float
-            Maximum k value in the reciprocal space,
-        custom_pos : Ndarray, optional
-            If None, uses self.positions,
-        dkx : float, optional
-            Reciprocal space resolution along x-axis,
-        dky : float, optional
-            Reciprocal space resolution along y-axis,
-        dkz : float, optional
-            Reciprocal space resolution along z-axis,
-        k_vecs : Ndarray, optional
-            Meshgrid of k vectors [KX,KY,KZ] for the tensor product. If None, constructs KX,KY,KZ from dkx,dky,dkz. Note: Overrules kmax and dkx
+            Maximum k value in the reciprocal space.
+
+        custom_pos : numpy.ndarray, default: ``self.positions``
+            Particle positions of shape ``(N, 2)`` or ``(N, 3)``.
+
+        dkx : float, default: ``2 * jnp.pi / self.BoxSize[0]``
+            Reciprocal space resolution along x-axis.
+
+        dky : float, default: ``2 * jnp.pi / self.BoxSize[1]``
+            Reciprocal space resolution along y-axis. Note: will be set to default if ``dkx`` is ``None``.
+
+        dkz : float, default: ``2 * jnp.pi / (self.BoxSize[2]**self.is_3D)``
+            Reciprocal space resolution along z-axis. Note: will be set to default if ``dkx`` is ``None``.
+
+        k_vecs : numpy.ndarray or jax.Array, optional
+            Array of shape ``(2, n_ky, n_kx)`` in 2D or ``(3, n_ky, n_kx, n_kz)`` in 3D.
+            Meshgrid of k vectors ``[KX, KY, KZ]``. If None, constructs them from ``kmax`` and ``dkx, dky, dkz``.
+            Note: Overrules ``kmax``, ``dkx``, ``dky`` and ``dkz``.
+
+        batch_size_fac : int, default: 30
+            How to chunk the ``(qx,qy,qz,x,y,z)`` mesh for the computation. For large kmax or large spatial domains, use a large ``batch_size_fac`` to avoid memory overload.
+
+        Returns
+        -------
+        Sdata : jax.Array
+            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D: [KX, KY, (KZ), S(k)].
+            k-vectors ``[KX, KY, (KZ)]`` followed by the structure factor S(k), after applying Hermitian symmetry.
+            ``n_kx`` is the number of values with ``kx >= 0``. ``n_ky`` and ``n_kz`` are the numbers of all ``ky`` and ``kz`` values.
         """
         custom_pos = custom_pos if custom_pos is not None else self.positions
+        #TODO: if one would only pass dkx - dky and dkz will be None - function will fail.
         if dkx is None:
             dkx = 2 * jnp.pi / self.BoxSize[0]
             dky = 2 * jnp.pi / self.BoxSize[1]
@@ -553,7 +717,7 @@ class PointDistribution:
         return Sdata
     
     def nk_jax_custom(self,kmax,custom_pos=None,dkx=None,dky=None,dkz=None,k_vecs=None):
-        """
+        r"""
         Compute the Collective-densities n(k) of the point-distribution in 2D or 3D using Hermitian Symmetry. Also CUDA enabled for 3D point-distributions. 
         For optimizations, use gradients of this function.
         
@@ -561,18 +725,35 @@ class PointDistribution:
         ----------
         kmax : float
             Maximum k value in the reciprocal space
-        custom_pos: Ndarray, optional
-            If None, uses self.positions
-        dkx : float, optional
+
+        custom_pos : numpy.ndarray, default: ``self.positions``
+            Particle positions of shape ``(N, 3)`` in 2D or 3D space. For 2D the third dimension should be set to zero.
+
+        dkx : float, default: ``2 * jnp.pi / self.BoxSize[0]``
             Reciprocal space resolution along x-axis
-        dky : float, optional
-            "" y-axis
-        dkz : float, optional
-            "" z-axis
-        k_vecs : Ndarray, optional
-            Meshgrid of k vectors [KX,KY,KZ] for the tensor product. If None, constructs KX,KY,KZ from dkx,dky,dkz. Note: Overrules kmax and dkx
+
+        dky : float, default: ``2 * jnp.pi / self.BoxSize[1]``
+            Reciprocal space resolution along y-axis. Note: will be set to default if ``dkx`` is ``None``
+
+        dkz : float, default: ``2 * jnp.pi / (self.BoxSize[2]**self.is_3D)``
+            Reciprocal space resolution along z-axis. Note: will be set to default if ``dkx`` is ``None``
+
+        k_vecs : numpy.ndarray or jax.Array, optional
+            Array of shape ``(2, n_kx, n_ky)`` in 2D or ``(3, n_kx, n_ky, n_kz)`` in 3D.
+            Meshgrid of k vectors ``[KX,KY,KZ]`` for the tensor product. If None ``KX, KY, (KZ)`` will be constructed from ``dkx, dky, dkz``.
+            Note: Overrules ``kmax``, ``dkx``, ``dky``, and ``dkz``
+
+        Returns
+        -------
+        Ndata : jax.Array
+            Array of shape ``(3, n_kx, n_ky)`` in 2D or ``(4, n_kx, n_ky, n_kz)`` in 3D: [KX, KY, (KZ), n(k)].
+            n(k) is the complex collective density, after applying Hermitian symmetry.
         """
+        #TODO: Update Docstrings after fixing function
+        #TODO: complex conjugation is missing for the mirrored half: n(-k) = conj(n(k)).
+        #TODO: mirror the Hermitian symmetry correctly for the k-space array. Currently only the positive half of the k-space is considered.
         custom_pos = custom_pos if custom_pos is not None else self.positions
+        #TODO: if one would only pass dkx - dky and dkz will be None - function will fail.
         if dkx is None:
             dkx = 2 * jnp.pi / self.BoxSize[0]
             dky = 2 * jnp.pi / self.BoxSize[1]
@@ -580,6 +761,8 @@ class PointDistribution:
         x = jnp.array(custom_pos[:, 0], dtype=jnp.float32)  # Changed from jnp.cast
         y = jnp.array(custom_pos[:, 1], dtype=jnp.float32)  # Changed from jnp.cast
         z = jnp.array(custom_pos[:, 2], dtype=jnp.float32)
+
+        #TODO: dky, dkx swapped?
         nky = int(round(kmax / dky))
         nkx = int(round(kmax / dkx))
         nkz = int(round(self.is_3D*kmax / dkz))
@@ -631,22 +814,35 @@ class PointDistribution:
         return Ndata
 
     def Pair_correlation(self,custom_pos=None, r_max=None, dr=None,custom_bins=None):
-        """
-        Two-point correlation function G_2(r) for the point-distribution in 2D/3D. Uses Nd-histogram and hence non-differentiable. 
-        For differentiability, either use Kernel-Density-Estimation or the StructureFactor (FFT) implementation. 
-        
+        r"""
+        Two-point correlation function :math:`G_2(\vec{r})` for the point-distribution in 2D/3D. Uses an Nd-histogram of all pair difference vectors and is hence non-differentiable. 
+        For differentiability, either use Kernel-Density-Estimation or the StructureFactor (FFT) implementation.
+
         Parameters
         ----------
-        r_max : float
-            Maximum length to which point-correlations are evaluated. Default: 6 x mean interparticle distance
-        dr : float
-            Resolution of the point-correlations. Default: r_max/100.
+        custom_pos : numpy.ndarray, default: ``self.positions``
+            Particle positions of shape ``(N, 2)`` or ``(N, 3)``.
+
+        r_max : float, default: ``6 * self.dmean``
+            Side length of the histogram window. With the default bins, difference vectors are evaluated
+            from about ``-r_max/2`` to ``r_max/2`` along each axis.
+
+        dr : float, default: ``r_max / 100``
+            Width of the default bins. Also used to normalize :math:`G_2`.
+
+        custom_bins : numpy.ndarray, optional
+            1D array of shape ``(n_bins + 1,)`` with bin edges, used for every axis. If None, edges are generated from ``r_max`` and ``dr``.
+            The normalization still uses ``dr``, so ``dr`` should match the bin width.
 
         Returns
         -------
-        G2data : numpy.Ndarray
-            G2data[0],G2data[1] ... are distances and G2data[-1] is the point-correlation in ndim.
+        G2data : jax.Array
+            Array of shape ``(3, n_bins, n_bins)`` in 2D or ``(4, n_bins, n_bins, n_bins)`` in 3D.
+            ``G2data[:-1]`` are the grids of the difference vector components (left bin edges) and
+            ``G2data[-1]`` is :math:`G_2`. ``n_bins`` is the number of bin edges minus one.
         """
+        #TODO: G2data[0] and G2data[1] are swapped relative to G2data[-1] (meshgrid without indexing='ij').
+        #TODO: with the default bins the central cell is twice as wide (-dr to +dr) and the range is asymmetric (r_max=4, dr=0.25: -2.25 to 2.00).
         if r_max is None:
             r_max = 6 * self.dmean
         if dr is None:
@@ -674,22 +870,28 @@ class PointDistribution:
         return G2data
 
     def pair_corr_Sq_jax(self,Sq=None,kmax=None):
-        """
+        r"""
         Pair correlation function in 2D/3D using pre-computed Structure Factor. 
         Since structure factor is computed using point distribution, this implementation is differentiable but S must be computed for q>>0 for fine real-space resolution.
         
         Parameters
         ----------
-        Sq : ndarray, optional
+        Sq : jax.Array, optional
+            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D, as returned by :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
+            The k-grid has to be square (cubic), i.e. ``n_ky = 2*n_kx - 1`` (``= n_kz``).
             Structure factor to be used for pair correlation evaluation. If None, computed structure factor using self.Sk_jax_custom().
-        kmax : float
+        
+        kmax : float, default: jnp.max(Sq[0])
             Maximum k-vector to be considered for pair-correlation. Since dr=2pi/kmax, larger kmax, better the resolution in pair-correlation (smaller dr). 
     
         Returns
         -------
-        G2data : ndarray
-            Pair correlation in 2D/3D using structure factor.
+        G2data : jax.Array
+            Array of the same shape as ``Sq``. Pair correlation in 2D/3D using structure factor.
         """
+        #TODO: rework function - what Sq should be used? Right now Sq is expected to be passed but is optional - pre computed isnt used. kmax will be overwritten by jnp.max(Sq[0]).
+        #TODO: Update docstring after fixing
+
         #Sq = self.Sk_jax_custom(kmax=kmax)
         #Sq = self.Sk_jax_custom(kmax=kmax) if jnp.logical_and(kmax is not None,Sq is None) else Sq
         #Sq = jnp.where(Sq is None, self.Sk_jax_custom(kmax=kmax), Sq)
@@ -705,30 +907,34 @@ class PointDistribution:
         return G2data
 
     def overlap(self,D0,custom_pos=None):
-        """
+        r"""
         Checks for overlapping particles in 2D/3D. 
         
         Parameters
         ----------
         D0 : float
-            Distance for sorting. 
+            Distance threshold for determining overlaps.
+
+        custom_pos : numpy.ndarray, default: ``self.positions``
+            Array of shape ``(N, 2)`` or ``(N, 3)``. Custom positions of particles.
 
         Returns
         -------
         obj : float
-            Zero if all particles have a mean-interparticle distance greater than D0. 
-        cdist : array
-            Distance matrix where any distance greater than D0 is 0.
+            Sum of all pair distances :math:`d_{ij}` such that :math:`d_{ij} \leq D0`, each pair counted twice.
+
+        cdist : numpy.ndarray
+            Array of shape ``(N, N)``. Distance matrix where any distance greater than D0 is 0.
         """
         custom_pos = custom_pos if custom_pos is not None else self.positions
         delta = custom_pos[:,np.newaxis,:] - custom_pos[np.newaxis,:,:]
         cdist = np.linalg.norm(delta,axis=2)
         _cdist=np.where(cdist<=D0,cdist,0)
         obj = np.sum(_cdist)
-        return obj,cdist
+        return obj,_cdist
 
     def zoom(self,Box,shape='rect'):
-        """
+        r"""
         Queries all the particles inside a bounding region of a given shape. Currently, only circular/spherical and rectangular/cuboidal regions are possible.
         
         Parameters
@@ -737,14 +943,16 @@ class PointDistribution:
             Shape of the bounding region. Possible options: `rect` or `circ`
         
         Box : list of floats
-            If shape == 'rect', allowed input is [[xmin,xmax], [ymin,ymax] [zmin,zmax]] where xmin,xmax, ... etc are the coordinates of the bounding box. If 2D, providing just xy is sufficient.  
-            If shape == 'circ', allowed input is [[x0,y0,z0],[R]] where [x0,y0,z0] are center coordinates and R is the radius of the bounding circle. If 2D, providing x0,y0 for center coordinates is sufficient.
+            If shape == 'rect', allowed input is ``[[xmin,xmax], [ymin,ymax], [zmin,zmax]]`` where xmin,xmax, ... etc are the coordinates of the bounding box. If 2D, providing just ``xy`` is sufficient.  
+            If shape == 'circ', allowed input is ``[[x0,y0,z0],[R]]`` where ``[x0,y0,z0]`` are center coordinates and ``R`` is the radius of the bounding circle. If 2D, providing ``x0,y0`` for center coordinates is sufficient.
 
         Returns
         -------
-        PointDistribution object: The M particles inside the newBoxSize with the same diameter.  
+        PointDistribution : :class:`~tostada.PointDistribution.PointDistribution`
+            The M particles inside the newBoxSize with the same diameter.  
         
         """
+        #TODO: shape='circ' does not work. Documented format: IndexError (y0 = Box[1][1] instead of Box[0][1]). Format [[x0,y0,z0], R]: TypeError.
         if (shape=='rect'):
             xmin,xmax = Box[0]
             ymin,ymax = Box[1]
@@ -774,7 +982,7 @@ class PointDistribution:
         return PointDistribution(newpositions,diameter=self.diameter,BoxSize=newBoxSize)
     
     def Phaseobject(self,dx,shape=None,diameter=None,mode=None):
-        """
+        r"""
         Creates a 2D/3D two-phase media from the point-pattern. Currently only replaces points with sphere of a given radii. 
         
         Parameters
@@ -783,12 +991,12 @@ class PointDistribution:
         dx : float
             Desired resolution for the PhaseDistribution (in microns)
 
-        shape : str, optional
+        shape : str, default: None
             Shape of the pores. If None, the pores are spheres in 3D and disks in 2D. 
             Other option currently: 'hexagon' (only available in 2D)
 
-        diameter : float, optional
-            Diameter of the pores. If None, uses default diameter from PointDistribution.
+        diameter : float, default: self.diameter
+            Diameter of the pores.
 
         mode : str
             If None, keeps particles away from the boundary by padding*radius of particles. 
@@ -796,7 +1004,7 @@ class PointDistribution:
         
         Returns
         -------
-        PhaseDistribution object
+        PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
         
         """
         res = 1/dx #resolution in pixels / microns
@@ -862,9 +1070,8 @@ class PointDistribution:
                         ]
         return PhaseDistribution(psi,dx)
     
-    def Phaseobject_voronoi(self,resolution,
-                            rad=1, boundary_mask = None,skip_edges=None, output=True):
-        """
+    def Phaseobject_voronoi(self, resolution, rad=1, boundary_mask = None, skip_edges=None, output=True):
+        r"""
         Creates a "2D" two-phase media from the point-pattern through Voronoi tessellation. Currently only implemented in 2D and with periodic boundaries.
         It finds the finite vertices from the Voronoi cells and dilates them using given radii to form a porous microstructure.
         If the point distribution is periodic, the resulting phase distribution will also inherit the periodicity.
@@ -874,17 +1081,22 @@ class PointDistribution:
         resolution : float
             Resolution of each pixel in microns.
         
-        rad : int, optional
-            Radius of the footprint used for dilating the network. If not provided, the result phase distribution is simply a one-pixel network.
-            The radius of the footprint can be tuned to obtain a given volume fraction.
+        rad : int, default: 1
+            Side length of the footprint used for dilating the network. If not provided, the result phase distribution is simply a one-pixel network. The side length of the footprint can be tuned to obtain a given volume fraction.
         
         boundary_mask : int, optional
             Treatment of the boundary with a mask of M pixels on each edge. 
             If unspecified, assumes no masking. In such a case, phase is periodic only if underlying point-distribution is periodic.
 
+        skip_edges : int, optional
+            Maximum number of edges to randomly skip when generating the phase distribution (drawn with replacement). If None, no edges are skipped.
+
+        output : bool, default: True
+            Whether to print the volume fraction of the generated phase distribution and its resolution.
+
         Returns
         -------
-        PhaseDistribution object
+        PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
         
         """
         def isin_box(v):
@@ -936,18 +1148,27 @@ class PointDistribution:
         return Phase 
 
     def Phaseobject_trivalent(self, resolution, rad=1, boundary_mask=None,output=True):
-        """
-        Creates a "2D" trivalent two-phase media from the point-pattern through Centroidal Tessellation. Creates a trivalent network whose volume fraction is decided by `rad`.
+        r"""
+        Creates a "2D" trivalent two-phase media from the point-pattern through Centroidal Tessellation. Creates a trivalent network whose volume fraction is decided by ``rad``.
         Works with periodic point patterns by tessellating and then cropping to the central box.
         
         Parameters
         ----------
         resolution : float
             Resolution of each pixel in microns.
-        rad : int, optional
-            Radius of dilation footprint (controls wall thickness).
+
+        rad : int, default: 1
+            Side length of the dilation footprint in pixels (controls wall thickness).
+
         boundary_mask : int, optional
             Masking of boundary region.
+
+        output : bool, default: True
+            Whether to print the volume fraction of the generated phase distribution and its resolution.
+
+        Returns
+        -------
+        PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
         """
         # Create Voronoi from tessellated points
         pts = self.tessellate()[:,:2]
@@ -999,10 +1220,27 @@ class PointDistribution:
         return Phase
 
     def lloyd_relaxation(self, points=None, n_iter=10,**kwargs):
-        """
+        r"""
         Lloyd's algorithm with periodic boundaries.
         Keeps number of points FIXED.
+
+        Parameters
+        ----------
+        points : numpy.ndarray, default: self.positions[:,:2]
+            Array of shape ``(N, 2)``. Initial point distribution.
+
+        n_iter : int, default: 10
+            Number of Lloyd relaxation iterations.
+
+        **kwargs : dict, optional
+            Additional keyword arguments passed to :meth:`~tostada.PointDistribution.PointDistribution.compute_morphology`.
+
+        Returns
+        -------
+        pts : numpy.ndarray
+            Array of shape ``(M, 2)`` with ``M <= N``. Relaxed point distribution after applying Lloyd's algorithm.
         """
+        #TODO: Number of points not necessarily fixed
         if points is None:
             pts = self.positions.copy()[:,:2]  
         else:
@@ -1015,19 +1253,55 @@ class PointDistribution:
         return pts
 
     def relax_points(self,points=None,n_iter=10):
-        """
-        Relax the original point distribution through the Lloyd algorithm.
+        r"""
+        Relax the original point distribution through the Lloyd algorithm, see :meth:`~tostada.PointDistribution.PointDistribution.lloyd_relaxation` for further details.
+
+        Parameters
+        ----------
+        points : numpy.ndarray, optional
+            Array of shape ``(N, 2)``. Passed to :meth:`~tostada.PointDistribution.PointDistribution.lloyd_relaxation`.
+
+        n_iter : int, default: 10
+            Passed to :meth:`~tostada.PointDistribution.PointDistribution.lloyd_relaxation`.
+
+        Returns
+        -------
+        None
+            The relaxed points are stored in ``self.positions``.
         """
         pts = self.lloyd_relaxation(points,n_iter)
         print ('Relaxed point distribution by {n} iterations'.format(n=n_iter))
+        #TODO: points == None, self.positions will be converted to 2D - prply not wanted?
         self.positions = pts
         return None
 
     def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None,output=True):
-        """
-        Creates 2D phase distribution using Centroidal Voronoi Tessellation (CVT).
+        r"""
+        Creates 2D phase distribution using Centroidal Voronoi Tessellation (CVT) from the relaxed point distribution obtained via Lloyd's algorithm.
         Uses Voronoi vertices (trihedral coordination) like in the literature.
+
+        Parameters
+        ----------
+        resolution : float
+            Resolution of each pixel in microns.
+
+        rad : int, default: 1
+            Side length of the footprint used for dilating Voronoi edges.
+
+        n_lloyd : int, default: 10
+            Number of Lloyd relaxation iterations.
+
+        boundary_mask : int or None, optional
+            Masking of boundary region.
+
+        output : bool, default: True
+            Whether to print the volume fraction of the generated phase distribution and its resolution.
+
+        Returns
+        -------
+        PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
         """
+        #TODO: fails for n_lloyd >= 1 (default 10) with a ValueError in filter_polygons. Probable cause: the 9N tessellated points are passed to lloyd_relaxation with the old BoxSize.
         # --- Step 1: Lloyd relaxation ---
         pts = self.tessellate()[:,:2]
         relaxed_pts = self.lloyd_relaxation(pts, n_iter=n_lloyd)
@@ -1073,30 +1347,40 @@ class PointDistribution:
         return Phase
 
     def SpectralDensity(self):
-        """
+        r"""
         Spectral Density for the point distribution in 2D/3D when treated as disks/spheres.
+
+        Returns
+        -------
+        Xq_j : jax.Array
+            Array of shape ``(n_ky, 2*n_kx - 1)`` in 2D or ``(n_ky, 2*n_kx - 1, n_kz)`` in 3D. Spectral density for the point distribution, on the same k-grid as :func:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
         """
+        #TODO: value at k=0: the limit is pi*(diameter/2)^2, the code uses 2*pi*(diameter/2)^2.
+        #TODO: normalized with totalparticles, the spectral density usually uses the number density (particledensity). Check with Prerak.
+        #TODO: Sq might not be precomputed! Would just crash
         Grid = np.linalg.norm(self.Sq[:-1],axis=0)
         J = 2*np.pi*(self.diameter/2)**2*ss.jv(1,(self.diameter/2)*Grid) /((self.diameter/2)*Grid  )
         J = np.where(Grid==0,2*np.pi*(self.diameter/2)**2,J)
+        #TODO: J currently only for 2D disks, not for 3D spheres.
         Xq_j = J**2*self.Sq[-1]*self.totalparticles
         return Xq_j
 
     def hyperuniformity_chi(self,Q,mode='circle'):
-        """
+        r"""
         Chi value for a stealthy HuD pattern for a given Q. It is the number of restricted Q-vectors in the reciprocal space (Q for which Sq=0)
 
         Parameters
         ----------
         Q : float or list
             Q until which S(Q) = 0. 
-        mode : str
-            If 'circle', assumes S(Q) = 0 in a circle of radius Q. If not circle, assume rectangle of size 2K[0] x 2K[1]
+
+        mode : str, default: 'circle'
+            If 'circle', assumes S(Q) = 0 in a circle of radius Q. If not 'circle', assume rectangle of size ``2Q[0] x 2Q[1]``
 
         Returns
         -------
         chi : float
-            Chi value for the HuD pattern. The normalization factor 'k0' is taken as 2pi/self.dmean.
+            Chi value for the HuD pattern. The normalization factor 'k0' is taken as ``2pi/self.dmean``.
         """
         if (mode!='circle'):
             if (np.isscalar(Q)):
@@ -1108,18 +1392,26 @@ class PointDistribution:
             return (self.dmean * Q)**2/(16*np.pi)
         
     def Q_from_chi(self,chi,dmean=None,mode='circle'):
-        """
+        r"""
         For a given chi, returns the Q_limit until which S(Q) should be zero.
         
         Parameters
         ----------
+        chi : float
+            Stealthy hyperuniformity parameter for which ``Q_limit`` is determined. 
+            0 - 0.54 is a disordered system, greater than that quasi-periodic/periodic.
+        
         dmean : float
             Mean interparticle distance for which chi needs to be normalized.
 
+        mode : str, default: 'circle'
+            See :func:`~tostada.PointDistribution.PointDistribution.hyperuniformity_chi` for description.
+
         Returns
         -------
-        chi : float
-            Stealthy Hyperuniformity parameter. 0 - 0.54 is disordered system, greater than that quasi-periodic/periodic.
+        Q_limit : float
+            Wave-vector limit up to which S(Q) should be zero. If ``mode`` is 'circle', it is the radius
+            of the circle. Otherwise it is half the side length of a square of size ``2*Q_limit x 2*Q_limit``.
         """
         Dmean = self.dmean if dmean is None else dmean
         if (mode!='circle'):

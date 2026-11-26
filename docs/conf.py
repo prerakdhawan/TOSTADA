@@ -28,6 +28,7 @@ extensions = [
     "sphinx.ext.napoleon", # specific for our function documentation style
     "sphinx_design", # sphinx design for md files
     # "autoapi.extension",
+    "sphinx.ext.intersphinx",
 ]
 
 autodoc_mock_imports = ["meep", "cupy"]
@@ -42,6 +43,14 @@ myst_enable_extensions = ["dollarmath", "colon_fence"] # allow grids, etc. for m
 myst_heading_anchors = 4
 suppress_warnings = ["myst.header"]
 
+intersphinx_mapping = {
+    "python": ("https://docs.python.org/3", None),
+    "numpy": ("https://numpy.org/doc/stable/", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy/", None),
+    "skimage": ("https://scikit-image.org/docs/stable/", None),
+    "matplotlib": ("https://matplotlib.org/stable/", None),
+    "jax": ("https://docs.jax.dev/en/latest/", None),
+}
 
 # Auto API (deactivated, enable together with "autoapi.extension" above)
 # autoapi_dirs = ["../src"]
@@ -65,6 +74,8 @@ suppress_warnings = ["myst.header"]
 add_module_names = False
 toc_object_entries_show_parents = "hide"  # sidebar: "zoom" instead of "PointDistribution.zoom"
 napoleon_use_ivar = True
+napoleon_use_rtype = False
+napoleon_preprocess_types = True
 
 
 def setup(app):
