@@ -1,6 +1,9 @@
 # Changelog
 
-# 0.5.2 - 2026-11-22
+## 0.6.0 - 2026-11-27
+- Reworked the phase field solver: semi-implicit time stepping, custom correlation kernels (xpfc) and lengths in microns. Old notebooks need converted constants.
+
+## 0.5.2 - 2026-11-22
 - Building the K-grid only once during optimization initialization.
 
 ## 0.5.1 - 2026-11-15

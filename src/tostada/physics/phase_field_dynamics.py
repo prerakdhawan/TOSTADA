@@ -7,20 +7,33 @@ from PIL import Image
 import glob
 import shutil
 from time import time
-#from scipy.ndimage import laplace
-#from scipy.fft import fftn, ifftn, fftshift
 from scipy.stats import norm
 from tostada.PhaseDistribution import PhaseDistribution
-try:
-    from tqdm.notebook import tqdm # for progress bar
-except ImportError:
-    from tqdm import tqdm
+import importlib.util
+def _resolve_tqdm(prefer_widget=True):
+    from tqdm import tqdm as std_tqdm
+    if not prefer_widget or os.environ.get("TOSTADA_PLAIN_TQDM"):
+        return std_tqdm
+    try:
+        from IPython import get_ipython
+        shell = get_ipython()
+        if shell is None or shell.__class__.__name__ != "ZMQInteractiveShell":
+            return std_tqdm
+    except Exception:
+        return std_tqdm
+    if importlib.util.find_spec("ipywidgets") is None:
+        return std_tqdm
+    from tqdm.notebook import tqdm as nb_tqdm
+    return nb_tqdm
+tqdm = _resolve_tqdm() 
 
 try:
     import cupy as cp
     from cupyx.scipy.ndimage import laplace
+    import cupyx.scipy.fft as _fftmod 
     cp.asarray([0])
     #print ('GPU detected. Using CUDA.')
+    ON_GPU = True
     def asnumpy(x):
         return cp.asnumpy(x)
     
@@ -28,9 +41,23 @@ except Exception as e:
     #print (f"GPU not available : {e}")
     import numpy as cp
     from scipy.ndimage import laplace
+    import scipy.fft as _fftmod
+    ON_GPU = False 
     def asnumpy(x):
         return x
-
+_FFT_WORKERS = os.cpu_count() or 1 
+def rfftn(x):
+    """Forward real FFT, multithreaded on CPU.""" 
+    if ON_GPU: 
+        return _fftmod.rfftn(x) 
+    return _fftmod.rfftn(x, workers=_FFT_WORKERS) 
+ 
+def irfftn(x, shape): 
+    """Inverse real FFT, multithreaded on CPU."""
+    if ON_GPU: 
+        return _fftmod.irfftn(x, s=shape)
+    return _fftmod.irfftn(x, s=shape, workers=_FFT_WORKERS)
+ 
 class PhaseField:
     """
     Time evolve a `tostada.PhaseDistribution` in 2D/3D with GPU acceleration (CuPy) using phase field theory. 
@@ -70,7 +97,7 @@ class PhaseField:
     """
     def __init__(
         self,
-        model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic'],
+        model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic','xpfc'],
         N: int = 64,
         p: float = 0.14,  # p controls volume fraction: 0.5 + p/2 = solid fraction
         D: float = 1,
@@ -80,7 +107,9 @@ class PhaseField:
         is_3D = False,
         resolution = 0.01,
         seed = None,#12,
-        initial_state=None
+        initial_state=None,
+        # removed: dx -- the grid spacing is `resolution` (microns), so every wave number is in 1/micron
+        scheme: str = 'euler',         # 'euler' (legacy) or 'semi_implicit' (spectral, ~100x larger dt)
     ) -> None:
         self.model=model,
         self.N = N
@@ -94,6 +123,24 @@ class PhaseField:
         self.resolution = resolution
         self.seed = seed if seed is not None else 12
         self.initial_state = initial_state
+        # removed: self.dx
+        self.scheme = scheme
+        self._is_explicit_model = self.model[0] in ('swift_hohenberg', 'ks_damped') 
+        self._q_cache = None 
+
+    #build and cache the reciprocal-space grid ONCE.
+    def _spectral_grid(self):
+        if self._q_cache is not None:
+            return self._q_cache 
+        N, res = self.N, self.resolution
+        q_full = 2 * np.pi * np.fft.fftfreq(N, d=res)
+        q_half = 2 * np.pi * np.fft.rfftfreq(N, d=res)
+        axes = [q_full] * (self.ndim - 1) + [q_half]
+        grids = np.meshgrid(*axes, indexing='ij')
+        q2 = sum(g ** 2 for g in grids)
+        self._q_vec = [cp.asarray(g) for g in grids]
+        self._q_cache = (cp.asarray(q2), cp.asarray(np.sqrt(q2)))
+        return self._q_cache
 
     @staticmethod
     def mu_Cahn_Hilliard(psi: cp.ndarray, gamma: float, a: float = -1.0, b: float = 1.0): 
@@ -160,8 +207,7 @@ class PhaseField:
         k2 = kx**2 + ky**2
         L1 = (q1**2 - k2)**2
         L2 = (q2**2 - k2)**2 + r
-        # spectral operator multiplies these bands
-        linear_hat = -((L1 * L2) + eps) * psi_hat
+        linear_hat = ((L1 * L2) + eps) * psi_hat
         mu = cp.fft.ifftn(linear_hat).real + psi**3
         return -mu
     
@@ -174,7 +220,94 @@ class PhaseField:
         lap2_c = laplace(lap_c, mode="wrap")
         mu = psi * (q0**4+r) + 2*q0**2*lap_c + lap2_c + psi**3
         return mu
-    
+
+    @staticmethod
+    def kernel_multimode(q, peaks, eps=-0.15, R=0.05):
+        """
+        Polynomial multi-mode kernel.
+            1 - Chat(k) = prod_j [ (q_j^2 - k^2)^2 + R_j ] + eps      (R_1 = 0)
+        Degenerate minima at every q_j. eps < 0 is the quench depth; R > 0
+        penalises the higher modes relative to the first, which is what decides square vs triangular.
+        """
+        R = np.atleast_1d(R).astype(float)
+        if R.size == 1:
+            R = np.repeat(R, len(peaks))
+        q2 = (q / peaks[0]) ** 2 
+        L = 1.0
+        for i, q0i in enumerate(peaks):
+            L = L * (((q0i / peaks[0]) ** 2 - q2) ** 2 + (0.0 if i == 0 else R[i]))
+        return 1.0 - (L + eps)
+ 
+    @staticmethod
+    def correlation(Cfunc, **params):
+        """
+        Wrap a direct correlation function C(k) for the `kernel=`.
+        The free energy carries -(1/2) n (C * n), so C enters mu with a minus sign: L(k) = 1 - C(k). 
+        ! This wrapper applies a negative sign due to the convention of chemical potential, so a kernel is always passed as the physical C(k).
+        """
+        return lambda q, q_vec: -Cfunc(q, **params)
+ 
+    # linear/nonlinear split needed by the semi-implicit stepper. Returns Lhat(k) with mu_hat = Lhat * n_hat + FFT[nonlinear(n)]
+    def _linear_symbol(self, **kw):
+        """Fourier symbol of the linear part of mu, per model."""
+        q2, q = self._spectral_grid()
+        m = self.model[0]
+        if m == 'xpfc':
+            return 1.0 + 0.0 * q2
+        if m in ('swift_hohenberg', 'pfc_hex', 'pfc_bcc'):
+            q0 = kw['q0']; r = kw.get('r', -0.25) 
+            return r + (1.0 - q2 / q0**2)**2
+        if m == 'cahn_hilliard':
+            a = kw.get('a', -1.0); gamma = kw.get('gamma', 1.0)
+            return a + gamma * q2
+        if m == 'pfc_square':
+            q1 = kw['q1']; q2_ = kw.get('q2', np.sqrt(2) * q1)  
+            return 1.0 - self.kernel_multimode(q, [q1, q2_], kw.get('eps', -0.15), kw.get('R', 0.05))
+        raise ValueError(f"no semi-implicit split defined for '{m}'")
+ 
+    def _nonlinear_mu(self, psi, **kw):
+        """Real-space nonlinear part of mu, per model."""
+        if self.model[0] == 'xpfc':
+            return -kw.get('eta', 0.5) * psi**2 + kw.get('chi', 1.0/3.0) * psi**3 
+        eta = kw.get('eta', 0.0)
+        b = kw.get('chi', kw.get('b',1.0))
+        if eta == 0.0 and b == 1.0:
+            return psi**3
+        else:
+            return -eta * psi**2 + b * psi**3
+ 
+    def semi_implicit_step(self, psi_hat, dt, noise_amp=0.0, additional_mufunc=None, additional_func=None,**kw):
+        """
+        One step of  dn/dt = -D lap(mu) + eta  (conserved).
+        Linear stiff part implicit, nonlinearity explicit:
+            n_hat^{t+1} = [ n_hat^t - dt*D*k^2*FFT(Nl) + noise ] / [ 1 + dt*D*k^2*Lhat(k) ]
+        """
+        k2, k = self._spectral_grid()
+        #!`swift_hohenberg` and `ks_damped` are NON-conserved in PFC_eqn (rhs = D*mu, no laplacian), everything else is
+        #! conserved (rhs = -D*lap(mu)). The mobility factor differs accordingly: k^2 for conserved, 1 for non-conserved.
+        mob = 1.0 if self._is_explicit_model else k2
+        if getattr(self, '_denom', None) is None:
+            Lhat = self._linear_symbol(**kw)
+            kernel = kw.get('kernel')
+            if kernel is None and self.model[0] == 'xpfc':
+                raise ValueError("model='xpfc' needs kernel=..., e.g. ""PhaseField.correlation(func, a=1, b=2, c= ..)")
+            if kernel is not None:
+                Lhat = Lhat + kernel(k, self._q_vec)
+            self._denom = 1.0 + dt * self.D * mob * Lhat
+        psi = irfftn(psi_hat, [self.N] * self.ndim)
+        nl = self._nonlinear_mu(psi,**kw)
+        if (additional_mufunc is not None):
+            nl = nl - additional_mufunc[0](psi,*additional_mufunc[1:])
+        rhs = psi_hat - dt * self.D * mob * rfftn(nl)
+        if additional_func is not None:
+            extra = additional_func[0](psi,*additional_func[1:])
+            rhs = rhs + dt*rfftn(extra)
+        if noise_amp > 0: 
+            xi = cp.random.standard_normal(psi.shape, dtype=psi.dtype)
+            pref = np.sqrt(2.0 * self.D * noise_amp / (dt * self.resolution ** self.ndim))
+            rhs = rhs + dt * k * rfftn(pref * xi)
+        return rhs / self._denom
+
     @staticmethod
     def KS_damped_spectral(psi, kx, ky, nu, kappa, lam, alpha=0.0):
         """
@@ -257,14 +390,15 @@ class PhaseField:
         """
         mu = self.chemical_potential(psi=psi,additional_mufunc=additional_mufunc, *args,**kwargs)
 
-        if (np.logical_or(self.model[0]=='swift_hohenberg', self.model[0]=='ks_damped')):
+        if self._is_explicit_model:
             rhs = self.D * mu
         else:
             rhs = -self.D * laplace(mu, mode="wrap")
 
         # substrate noise (divergence of random flux)
-        eta = noise_amp * cp.random.normal(0,2*noise_std,psi.shape)
-        rhs += laplace(eta, mode="wrap")
+        if noise_amp > 0:
+            eta = noise_amp * cp.random.normal(0,2*noise_std,psi.shape)  
+            rhs += laplace(eta, mode="wrap")
         if additional_func is not None:
             rhs += additional_func[0](psi,*additional_func[1:])
         return rhs
@@ -345,51 +479,68 @@ class PhaseField:
         Feature_size=[]
         Hyp = []
         # Use tqdm for progress tracking
+        use_imex = (self.scheme == 'semi_implicit') 
+        self._denom = None
+        if use_imex:
+            psi_hat = rfftn(psi_) 
+        noise_amp = kwargs.get('noise_amp', 0.0)
+        imex_kw = {k: v for k, v in kwargs.items() if k not in ('noise_amp', 'noise_std', 'filestr')}  
         for i in tqdm(range(1, self.num_iter + 1), desc="Solving Phase field equation"):
             # Time integration step
             #psi_new = self.forward_euler(c, self.CH_eqn, self.dt, *fargs)
-            psi_new = self.forward_euler(x=psi_,func=self.PFC_eqn,dt=self.dt,additional_func=additional_func,additional_mufunc=additional_mufunc,*args,**kwargs) 
-            psi_ = psi_new
+            if use_imex:
+                psi_hat = self.semi_implicit_step(psi_hat, self.dt, noise_amp=noise_amp, additional_mufunc=additional_mufunc, additional_func=additional_func,**imex_kw)
+                psi_ = None
+            else:
+                psi_new = self.forward_euler(x=psi_,func=self.PFC_eqn,dt=self.dt,additional_func=additional_func,additional_mufunc=additional_mufunc,*args,**kwargs)
+                psi_ = psi_new
             t = np.round(t + self.dt, 6)
-            
             # Only plot and save on specified intervals
             if i % self.frame_iter == 0:
+                if use_imex:
+                    psi_ = irfftn(psi_hat, [self.N]*self.ndim) 
                 current_time = time()
                 elapsed = current_time - last_time
                 last_time = current_time
                 tqdm.write(f"Time for {self.frame_iter} iterations: {elapsed:.2f}s ({self.frame_iter/elapsed:.2f} it/s)")
 
                 ax.clear()
-                self.plot_lattice(asnumpy(psi_), ax, t, i)
-                psi__ = (psi_ - cp.min(psi_))/(cp.max(psi_)-cp.min(psi_))
-                solid_fraction = cp.mean(psi__)
+                psi_host = asnumpy(psi_)
+                lo, hi = psi_host.min(), psi_host.max()
+                psi__host = (psi_host - lo) / (hi - lo)
+                self.plot_lattice(psi_host, ax, t, i)
+                solid_fraction = psi__host.mean()
                 mean_psi_hist.append(solid_fraction)
                 tqdm.write(f"t={t:.4f}: Solid: {solid_fraction:.3%}")
-                X = PhaseDistribution(asnumpy(psi__),resolution=self.resolution)
+                X = PhaseDistribution(psi__host,resolution=self.resolution)  
                 xq = X.ReciprocalSpace()[1]
-                if ( np.logical_and(i > 100, compute_hyperuniformity==True)):
+                if i > 100 and compute_hyperuniformity: 
                     stats = X.Hyperuniformity_data(fwhm=False)
                     Dmean = X.Dmean_from_q()
                     #print ('FWHM={f}, Hyperuniformity={h}, Dmean={dm}'.format(f=stats[0],h=stats[1],dm=Dmean))
                     tqdm.write('Hyperuniformity={h}, Dmean={dm}'.format(h=stats,dm=Dmean))
-                    if (np.logical_and(target_dmean != None, Dmean > target_dmean)):
+                    if target_dmean is not None and Dmean > target_dmean: 
                         break
                     # Calculate and print structure size metric
                 # Track evolution
                 times.append(t)
                 #fwhms.append(stats[0])
-                if (compute_hyperuniformity==True):
+                if compute_hyperuniformity and i > 100: 
                     Hyp.append(stats)#[1])
                     Feature_size.append(Dmean)
+                else:
+                    times.pop()                            
             # Save intermediate results less frequently
             if i % (10 * self.frame_iter) == 0:
                 #np.save(f'Phasefield_data/pf_{self.ndim}D_t={i}.npy', asnumpy(psi_))
-                X.save(f"Phasefield_data/phasedistribution-{self.ndim}d-D={self.D}-p={self.p}_{self.model[0]}_t={i}")
+                X.save(f"Phasefield_data/phasedistribution-{self.ndim}d-D={self.D:.3g}-p={self.p:.3g}_{self.model[0]}_t={i}")
 
         total_time = time() - start_time
         print(f"Total computation time: {total_time:.2f}s ({self.num_iter/total_time:.2f} it/s)")
         
         # Final evolution plot
+        if use_imex:
+            psi_ = irfftn(psi_hat, [self.N]*self.ndim)       # materialise the final field from its spectrum
         X_final = PhaseDistribution(asnumpy((psi_ - cp.min(psi_))/(cp.max(psi_)-cp.min(psi_))),resolution=self.resolution)
         self.final_state = X_final
         self.mean_psi_history = asnumpy(cp.asarray(mean_psi_hist))
@@ -455,7 +606,8 @@ class PhaseField:
             va="top",
             fontsize=14,
         )
-        c_ = (c - np.min(c))/(np.max(c)-np.min(c))
+        lo, hi = np.min(c), np.max(c)
+        c_ = (c - lo)/(hi - lo)
         # Add solid fraction annotation
         solid_fraction = np.mean(c_)
 
@@ -474,17 +626,14 @@ class PhaseField:
             fontsize=14,
         )
         
-        plt.tight_layout()
-
-        # save snapshot
-        plt.savefig(f"Phasefield_gifs/tmp/{i:06d}.png")
+        plt.savefig(f"Phasefield_gifs/tmp/{i:06d}.png", dpi=100)
 
     def animate(self,filestr: str = '') -> None:
         """
         Create animation from the images produced from self.solve().
         """
         path_in: str = "Phasefield_gifs/tmp/*.png"
-        path_out: str = f"Phasefield_gifs/phase_evolution-{self.ndim}d-D={self.D}-p={self.p}_{self.model[0]}{filestr}.gif"
+        path_out: str = f"Phasefield_gifs/phase_evolution-{self.ndim}d-D={self.D:.3g}-p={self.p:.3g}_{self.model[0]}{filestr}.gif"
         imgs: list[Image.Image] = []
 
         # grab all snapshots
@@ -509,8 +658,3 @@ class PhaseField:
         # delete snapshots
         if os.path.exists("Phasefield_gifs/tmp"):
             shutil.rmtree("Phasefield_gifs/tmp/")
-
-
-
-
-
