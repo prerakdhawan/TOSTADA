@@ -113,7 +113,7 @@ class Visualize:
         ax.figure.colorbar(cax,ax=ax)
         ax.set_title('Phase Distribution')
         ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
-        ax.set_ylabel('Z ($\\mathrm{\\mu}$m)',fontsize=15)
+        ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
         return ax
     
     def _plot_spectraldensity(self,ax,kmax,
