@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1 - 2026-11-28
+- Fixed Hyperuniformity evaluation: now fitted as S0 + A q^alpha (old H values not comparable); peak finding and FWHM width corrected.
+
 ## 0.6.0 - 2026-11-27
 - Reworked the phase field solver: semi-implicit time stepping, custom correlation kernels (xpfc) and lengths in microns. Old notebooks need converted constants.
 

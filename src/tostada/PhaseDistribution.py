@@ -385,25 +385,85 @@ class PhaseDistribution:
     
     def Hyperuniformity_data(self,hud_class=False, pad=2,roi=20,fwhm=True,**kwargs):
         """
-        Spectral width (FWHM) and Hyperuniformity index of the structures. See Statistics.py for further details.
+        Spectral width (FWHM) and hyperuniformity index H of the phase distribution.
+
+        Thin wrapper around ``Statistics.fwhm_and_H``, which holds the full description of the estimator, its model and its limitations. 
+        This method computes the angularly averaged spectral density first if it is not already available, prints a summary, and returns the raw result.
+
+        The hyperuniformity index is ``H = X0 / X(q_peak)``, obtained by fitting ``X(q) = X0 + A q**alpha`` to the small-``q`` data, where
+        ``X(q_peak)`` is the height of the first dominant structural peak. H is dimensionless and non-negative: ``H = 0`` means the zero-wavevector
+        level lies below what this measurement can resolve, **not** that the structure is perfectly hyperuniform. Pass ``fit_param=True`` to print
+        the resolution ``sigma_H`` alongside it, and quote the pair.
+
+        Parameters
+        ----------
+        hud_class : bool, optional
+            If True, also return the amplitude ``A`` and exponent ``alpha`` of
+            the small-``q`` fit. ``alpha`` classifies the hyperuniformity:
+            greater than 1 is class I, equal to 1 class II, between 0 and 1 class III. Default is False.
+        pad : int, optional
+            Number of leading q bins to skip, i.e. the points closest to
+            ``q = 0`` where the angular average is least reliable. Default is 2.
+        roi : int, optional
+            Half-width, in samples, of the window around the structural peak
+            searched for the half-maximum crossings. Default is 20.
+        fwhm : bool, optional
+            If True, prepend the spectral width to the returned array.
+            Default is True.
+        **kwargs
+            Forwarded to ``Statistics.fwhm_and_H``. Recognised keys and their
+            defaults here: ``q_ind_max`` (None), ``q_fit_max`` (None),
+            ``q_fit_frac`` (0.45), ``smooth`` (False), ``smooth_window`` (5),
+            ``peak_factor`` (0.5), ``fit_param`` (False).
+
+            The small-``q`` fit window is chosen automatically as
+            ``q < q_fit_frac * q_peak``, so it scales with the structure rather
+            than with the FFT grid and needs no per-dataset tuning. Override it
+            with ``q_fit_max`` in physical ``q`` units, or with ``q_ind_max``
+            by index; an index window is tied to the pixel grid and will not be
+            comparable between images of different size.
+
+        Returns
+        -------
+        ndarray or float
+            - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
+            - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
+            - ``fwhm=False, hud_class=False`` : ``H``, as a float
+            - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+
+            ``fwhm`` is NaN if the structural peak does not reach the
+            half-maximum level.
+
+        See Also
+        --------
+        Statistics.fwhm_and_H : the estimator, with its full documentation.
+        ReciprocalSpace : computes and stores ``self.Xq_averaged``.
+
+        Examples
+        --------
+        >>> fwhm, H = phase.Hyperuniformity_data()
+        >>> fwhm, H, A, alpha = phase.Hyperuniformity_data(hud_class=True,
+        ...                                                fit_param=True)
         """
         if not hasattr(self, 'Xq_averaged'):
             Xq = self.ReciprocalSpace()
-        q_ind_max = kwargs.get('q_ind_max',4)
+        q_ind_max = kwargs.get('q_ind_max',None)
         smooth = kwargs.get('smooth',False)
         smooth_window = kwargs.get('smooth_window',5)
         peak_factor = kwargs.get('peak_factor',0.5)
         fit_param = kwargs.get('fit_param',False)
+        q_fit_max = kwargs.get('q_fit_max',None)
+        q_fit_frac = kwargs.get('q_fit_frac',0.45)
         Hdata = stats.fwhm_and_H(self.Xq_averaged,hud_class=hud_class,q_ind_max=q_ind_max,
                                 smooth=smooth,smooth_window=smooth_window,pad=pad,
-                                roi=roi,fwhm=fwhm,peak_factor=peak_factor,fit_param=fit_param)
+                                roi=roi,fwhm=fwhm,peak_factor=peak_factor,fit_param=fit_param,q_fit_max=q_fit_max,q_fit_frac=q_fit_frac)
         if (fwhm==True):
             print ('Spectral Width of the structural peak={p}'.format(p=Hdata[0]))
             print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[1]))
         else:
-            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata))
+            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[0] if hud_class==True else Hdata))
         if (hud_class==True):
-            print ('HUD class with alpha={a}'.format(a=Hdata[3]))
+            print ('HUD class with alpha={a}'.format(a=Hdata[-1]))
         return Hdata
 
     def translational_order_metric(self,q_threshold=None,pad=0,**kwargs):

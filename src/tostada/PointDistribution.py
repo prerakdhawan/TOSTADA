@@ -159,30 +159,88 @@ class PointDistribution:
         self.G2r_averaged = stats.angular_average(self.G2r,dr)
         return self.G2r,self.G2r_averaged
     
-    def Hyperuniformity_data(self,hud_class=False,kmax=80,dkx=None,pad=1,roi=10,fwhm=True,**kwargs):
+    def Hyperuniformity_data(self,hud_class=False,kmax=80,dkx=None,pad=1,roi=20,fwhm=True,**kwargs):
         """
-        Spectral width (FWHM) and Hyperuniformity index of the point distribution. See Statistics.py for further details. 
-        Note: FWHM may not always be meaningfull for point-distributions as a measure of spectral width here since S(q) -> 1 for q>>0
+        Spectral width (FWHM) and hyperuniformity index H of the point distribution.
+
+        Thin wrapper around ``Statistics.fwhm_and_H``, which holds the full description of the estimator, its model and its limitations. 
+        This method recomputes the angularly averaged structure factor on every call, prints a summary, and returns the raw result.
+
+        The hyperuniformity index is ``H = S0 / S(q_peak)``, obtained by fitting ``S(q) = S0 + A q**alpha`` to the small-``q`` data, where
+        ``S(q_peak)`` is the height of the first dominant structural peak. H is dimensionless and never negative: ``H = 0`` means the zero-wavevector
+        level lies below what this measurement can resolve, **not** that the distribution is perfectly hyperuniform. Pass ``fit_param=True`` to
+        print the resolution ``sigma_H`` alongside it, and quote the pair.
+
+        Parameters
+        ----------
+        hud_class : bool, optional
+            If True, also return the amplitude ``A`` and exponent ``alpha`` of
+            the small-``q`` fit. ``alpha`` classifies the hyperuniformity:
+            greater than 1 is class I, equal to 1 class II, between 0 and 1 class III. Default is False.
+        kmax : float, optional
+            Largest wavevector magnitude included in the reciprocal-space calculation. Default is 80.
+        dkx : float or None, optional
+            Wavevector spacing. Defaults to the fundamental mode of the simulation box, ``2*pi / BoxSize[0]``, which is also the smallest
+            ``q`` any finite sample can report. Default is None.
+        pad : int, optional
+            Number of leading q bins to skip, i.e. the points closest to
+            ``q = 0``. Default is 1.
+        roi : int, optional
+            Half-width, in samples, of the window around the structural peak
+            searched for the half-maximum crossings. Default is 20.
+        fwhm : bool, optional
+            If True, prepend the spectral width to the returned array. Default is True.
+        **kwargs
+            Forwarded to ``Statistics.fwhm_and_H``. Recognised keys and their
+            defaults here: ``q_ind_max`` (None), ``q_fit_max`` (None),
+            ``q_fit_frac`` (0.45), ``smooth`` (False), ``smooth_window`` (5),
+            ``peak_factor`` (0.5), ``fit_param`` (False).
+
+            The small-``q`` fit window is chosen automatically as
+            ``q < q_fit_frac * q_peak``, so it scales with the structure rather
+            than with ``dkx`` and needs no per-dataset tuning. Override it with
+            ``q_fit_max`` in physical ``q`` units, or with ``q_ind_max`` by
+            index.
+
+        Returns
+        -------
+        ndarray or float
+            - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
+            - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
+            - ``fwhm=False, hud_class=False`` : ``H``, as a float
+            - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+
+        See Also
+        --------
+        Statistics.fwhm_and_H : the estimator, with its full documentation.
+        ReciprocalSpace : computes and stores ``self.Sq_averaged``.
+
+        Examples
+        --------
+        >>> fwhm, H = points.Hyperuniformity_data()
+        >>> fwhm, H, A, alpha = points.Hyperuniformity_data(hud_class=True,
+        ...                                                 fit_param=True)
         """
         #if not hasattr(self, 'Sq_averaged'):
-        q_ind_max = kwargs.get('q_ind_max',4)
+        q_ind_max = kwargs.get('q_ind_max',None)
         smooth = kwargs.get('smooth',False)
         smooth_window = kwargs.get('smooth_window',5)
         peak_factor = kwargs.get('peak_factor',0.5)
         fit_param = kwargs.get('fit_param',False)
-
+        q_fit_max = kwargs.get('q_fit_max',None)
+        q_fit_frac = kwargs.get('q_fit_frac',0.45)
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
         Sq = self.ReciprocalSpace(kmax,dkx)
         Hdata = stats.fwhm_and_H(self.Sq_averaged,hud_class=hud_class,smooth=smooth,
                                  smooth_window=smooth_window,peak_factor=peak_factor,
-                                 pad=pad,roi=roi,fwhm=fwhm,q_ind_max=q_ind_max,fit_param=fit_param)
+                                 pad=pad,roi=roi,fwhm=fwhm,q_ind_max=q_ind_max,fit_param=fit_param, q_fit_max=q_fit_max,q_fit_frac=q_fit_frac)
         if (fwhm==True):
             print ('Spectral Width of the structural peak={p}'.format(p=Hdata[0]))
             print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[1]))
         else:
-            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata))
+            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[0] if hud_class==True else Hdata))
         if (hud_class==True):
-            print ('HUD class with alpha={a}'.format(a=Hdata[3]))
+            print ('HUD class with alpha={a}'.format(a=Hdata[-1]))
         return Hdata
     
     def translational_order_metric(self,kmax=80,q_threshold=None,dkx=None,pad=0,**kwargs):

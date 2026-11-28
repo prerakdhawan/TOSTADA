@@ -7,6 +7,7 @@ from scipy.ndimage import distance_transform_edt,zoom
 from scipy.optimize import curve_fit
 import matplotlib.pyplot as plt
 import scipy.special as sps
+from scipy.signal import find_peaks, medfilt
 
 def angular_average(data,dkx):
     """
@@ -41,29 +42,84 @@ def angular_average(data,dkx):
     data_avg[:,1]=S_ks[:-1]
     return data_avg
     
-def fwhm_and_H(array,hud_class = False,pad=2,roi=20,q_ind_max = 4,fwhm=True, smooth = False, smooth_window = 5, peak_factor=0.5, fit_param=False):
+def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
+               smooth=False, smooth_window=5, peak_factor=0.5, fit_param=False,
+               q_fit_max=None, q_fit_frac=0.45, peak_prominence=0.10, median_window=5):
     """
-    Computes Full-width at Half Maximum (FWHM) and Hyperuniformity index H of the reciprocal data from a 1D SpectralDensity. Useful only for HuD type process.
-    H is simply the smallest X(q) / largest X(q) and describes how strongly the structure is hyperuniform. 
-    FWHM describes the "ordered-ness" of the structure. Smaller value = More periodic/amorphous. Extracted from the structural peak. 
-
+    Full-width at half-maximum (FWHM) and hyperuniformity index H of a 1D spectral density or structure factor. Intended for hyperuniform disordered (HuD) processes. 
+    The input is the radially averaged reciprocal-space data, typically produced by ``angular_average()``.
+ 
+    The small-``q`` data are fitted to ``X(q) = S0 + A q**alpha``, and the hyperuniformity index is the dimensionless ratio ``H = S0 / X(q_peak)``,
+    where ``S0`` is the fitted residual level at zero wavevector and ``X(q_peak)`` is the height of the first dominant structural peak. Smaller H means long-wavelength density fluctuations are more strongly suppressed.
+ 
+    Because ``X`` is a power spectrum, ``X(0)`` cannot be negative. The fit leaves ``S0`` free in sign so that it converges to a well-defined optimum,
+    and the physical constraint is then applied to the result: if the fit returns ``S0 <= 0``, the sample's ``X(0)`` lies below what this measurement can resolve and H is reported as exactly 0. 
+ 
+    The exponent ``alpha`` of the same fit classifies the hyperuniformity: greater than 1 is class I, equal to 1 class II, between 0 and 1 class III.
+    Because H and ``alpha`` come from a single fit they are always mutually consistent. Anti-hyperuniform samples (``alpha`` below 0) cannot be
+    identified by this model, since ``q**alpha`` becomes degenerate with ``S0`` as alpha approaches 0.
+ 
+    By default the small-``q`` fit window is chosen automatically as ``q < q_fit_frac * q_peak``, so it scales with the structure itself and is
+    independent of the FFT grid. This is what keeps H and ``alpha`` reliable without per-dataset tuning: the window always covers the small-``q``
+    regime and always stops before the data start climbing toward the peak.
+ 
+    The FWHM is the width of the first dominant peak at half its height and measures how ordered the structure is: a narrower peak means longer-ranged
+    positional correlations. It carries units of ``q``, so when comparing structures with different characteristic length scales use the dimensionless ratio ``fwhm / q_peak``.
+ 
     Parameters
     ----------
-    array : 2xN array
-        1D spectral density. Could be passed from angular_average() or separately. 
-    
-    pad : int
-        M pixels to be ignored from q=0. Default : 2
-    
-    roi : int
-        M pixels around the central peak that need to be considered for FWHM evaluation.
-
+    array : (N, 2) ndarray
+        Spectral density or structure factor. Column 0 is ``q``, column 1 is ``X(q)`` or ``S(q)``.
+    hud_class : bool, optional
+        If True, additionally return ``A`` and ``alpha`` from the small-``q``
+        fit alongside H. No extra fitting is performed. Default is False.
+    pad : int, optional
+        Number of leading q bins to skip, i.e. the points closest to ``q = 0``, where the angular average is least reliable. Forced to at least 1,
+        since ``q = 0`` cannot enter a power-law fit. Default is 1.
+    roi : int, optional
+        Half-width, in samples, of the window around the peak searched for the half-maximum crossings. Default is 20.
+    q_ind_max : int or None, optional
+        Index of the small-``q`` fit window, so the fit uses``array[pad:q_ind_max]``. 
+        Overrides ``q_fit_frac``. An index window is tied to the FFT grid, so the same sample at a different image size gives a different window; 
+        prefer the default automatic window or ``q_fit_max``. Default is None.
+    fwhm : bool, optional
+        If True, prepend the FWHM to the returned array. Default is True.
+    smooth : bool, optional
+        Apply a moving-average filter to the small-``q`` data before fitting. Affects the fit only, not the peak search or the FWHM. Default is False.
+    smooth_window : int, optional
+        Width of the moving-average filter in samples. Default is 5.
+    peak_factor : float, optional
+        Fraction of the peak height defining the width level. ``0.5`` gives the FWHM; ``1 / e**2`` gives the ``1/e**2`` width. Default is 0.5.
+    fit_param : bool, optional
+        Print the fitted parameters, H and its resolution. Default is False.
+    q_fit_max : float or None, optional
+        Upper limit of the small-``q`` fit window in physical ``q`` units. Overrides both ``q_ind_max`` and ``q_fit_frac``. Default is None.
+    q_fit_frac : float, optional
+        Automatic fit window, as a fraction of ``q_peak``. Used when neither ``q_fit_max`` nor ``q_ind_max`` is given. 
+        Values near 0.45 are the sweet spot: wider windows reach into the rise toward the peak and bias ``alpha`` upward, narrower ones leave too few points and let noise drive ``S0`` negative. Default is 0.45.
+    peak_prominence : float, optional
+        Minimum prominence of the structural peak, as a fraction of the data range, used to locate the first dominant peak. Default is 0.10.
+    median_window : int, optional
+        Kernel of the median filter applied to a working copy of ``X`` for peak location only. Makes the peak search immune to isolated noisy bins at
+        high ``q``, which are common in angular averages where few pixels contribute. Must be odd. Default is 5.
+ 
     Returns
     -------
-    fwhm : float
-        Spectral width 
-    H : float
-        Hyperuniformity index
+    ndarray or float
+        The contents depend on ``fwhm`` and ``hud_class``:
+ 
+        - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
+        - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
+        - ``fwhm=False, hud_class=False`` : ``H``, as a float
+        - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+ 
+        ``fwhm`` is NaN only if the peak sample itself does not reach the
+        half-maximum level. H is never negative.
+
+    References
+    ----------
+    .. [1] S. Torquato, "Hyperuniform states of matter", Physics Reports 745, 1-95 (2018), section 11.1.6.
+    .. [2] S. Torquato, "Structural characterization of many-particle systems on approach to hyperuniform states", Phys. Rev. E 103, 052126 (2021).
     """
     def moving_average(y, w):
         if w <= 1:
@@ -71,53 +127,85 @@ def fwhm_and_H(array,hud_class = False,pad=2,roi=20,q_ind_max = 4,fwhm=True, smo
         kernel = np.ones(w, dtype=float) / float(w)
         ys = np.convolve(y, kernel, mode="same")
         return ys
-    
-    def powerlaw(q, A, alpha):
-        return A * q**alpha
-
-    def linearlaw(q,A,c):
-            return A*q + c
-    
-    array = array[(np.isnan(array)==False)[:,0]]
-    pad = pad # M pixels away from zeroth peak 
-    q = array[pad:q_ind_max,0]
-    y = array[pad:q_ind_max,1]
+ 
+    def hu_model(q, A, S0, alpha):
+        return S0 + A * q**alpha
+ 
+    array = array[np.isfinite(array[:, :2]).all(axis=1)]
+    pad = max(int(pad), 1)
+    if len(array) - pad < 4:
+        raise ValueError("Not enough finite points after `pad`.")
+ 
+    prof = medfilt(array[:, 1], kernel_size=median_window)
+    seg = prof[pad:]
+    span = float(np.max(seg) - np.min(seg))
+    cand, _ = find_peaks(seg, prominence=(peak_prominence*span if span > 0 else None))
+    peak_ind = (int(cand[0]) + pad) if len(cand) else (int(np.argmax(seg)) + pad)
+    q_peak = float(array[peak_ind, 0])
+    peak_value = float(array[peak_ind, 1])
+ 
+    # --------------- small-q fit window ---------------------------------
+    if q_fit_max is not None:
+        hi_fit = int(np.searchsorted(array[:, 0], q_fit_max, side="right"))
+    elif q_ind_max is not None:
+        hi_fit = int(q_ind_max)
+    else:
+        hi_fit = int(np.searchsorted(array[:, 0], q_fit_frac*q_peak, side="right"))
+    q = array[pad:hi_fit, 0]
+    y = array[pad:hi_fit, 1]
+    if len(q) < 3:
+        raise ValueError(
+            "The small-q fit needs at least 3 points (got {k}); the model "
+            "X(q) = S0 + A q**alpha has three parameters. Lower `pad`, raise "
+            "`q_fit_frac`, or set `q_fit_max` / `q_ind_max` explicitly."
+            .format(k=len(q)))
     y_peak = moving_average(y, smooth_window) if smooth else y.copy()
-    popt, _ = curve_fit(
-                        linearlaw, 
+ 
+    A0 = max(abs(y_peak[-1]) / q[-1]**2, 1e-12)
+    popt, pcov = curve_fit(
+                        hu_model,
                         q,
                         y_peak,
-                        p0=(1,2),
-                        bounds=([0.0, 0.0], [np.inf, 8.0]),
-                        maxfev=20000,
+                        p0=(A0, 0.0, 2.0),
+                        bounds=([0.0, -np.inf, 0.1], [np.inf, np.inf, 8.0]),
+                        sigma=np.maximum(np.abs(y_peak), 1e-12),
+                        absolute_sigma=False,
+                        maxfev=200000,
                     )
-
-    H = popt[1]/np.max(array[pad:,1])
-    if hud_class==True:
-        popt_class, _ = curve_fit(
-                    powerlaw, 
-                    q,
-                    y_peak,
-                    p0=(1,2),
-                    bounds=([0.0, 0.0], [np.inf, 8.0]),
-                    maxfev=20000)
-        HU_data = np.array([H,popt_class[0],popt_class[1]])
+    with np.errstate(invalid="ignore"):
+        perr = np.sqrt(np.diag(pcov))
+ 
+    H = max(popt[1], 0.0) / peak_value
+    sigma_H = perr[1] / peak_value
+ 
+    if hud_class is True:
+        popt_class = np.array([popt[0], popt[2]])
+        HU_data = np.array([H, popt_class[0], popt_class[1]])
     else:
         HU_data = H
-
-    if (fit_param==True):
-        print ('fit parameters for linear trend = {p}'.format(p=popt))
-        if (hud_class==True):
-            print ('fit parameters for class trend = {p}'.format(p=popt_class))
-    max_value = np.max(array[pad:,1])
-    max_ind = np.where(array==max_value)[0]
-    ratio_max = peak_factor * max_value 
-    indices = np.where(array[max(0,max_ind[0]-roi):max_ind[0]+roi,1] >= ratio_max)[0]
-    #H = array[min_ind,1]/array[max_ind,1] #Xqmin/max_value
-    if (fwhm==True):
-        if len(indices) > 1:
-            fwhm = array[max(0,max_ind[0]-roi):max_ind[0]+roi,0][indices[-1]] - array[max(0,max_ind[0]-roi):max_ind[0]+roi,0][indices[0]]
-        return np.append(fwhm,HU_data)
+    if fit_param is True:
+        print('H = {h:.4e} +/- {s:.4e}{n}'.format(
+            h=H, s=sigma_H,
+            n='   [S0 fitted negative -> X(0) unresolved at this q_min; '
+              'H reported as 0]' if popt[1] < 0 else ''))
+ 
+    fwhm_val = np.nan
+    if fwhm is True:
+        lo = max(pad, peak_ind - int(roi))
+        hi = min(len(array), peak_ind + int(roi) + 1)
+        window_q = array[lo:hi, 0]
+        window_x = array[lo:hi, 1]
+        above = window_x >= peak_factor * peak_value
+        k = peak_ind - lo
+        if above[k]:
+            i = k
+            while i > 0 and above[i-1]:
+                i -= 1
+            j = k
+            while j < len(above) - 1 and above[j+1]:
+                j += 1
+            fwhm_val = window_q[j] - window_q[i]
+        return np.append(fwhm_val, HU_data)
     else:
         return HU_data
 
