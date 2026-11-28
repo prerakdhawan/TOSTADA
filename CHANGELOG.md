@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.2 - 2026-11-28
+- Added: is_periodic in Pair_correlation, selecting minimum-image or box-fraction correction for finite-size effects.
+
 ## 0.6.1 - 2026-11-28
 - Fixed Hyperuniformity evaluation: now fitted as S0 + A q^alpha (old H values not comparable); peak finding and FWHM width corrected.
 

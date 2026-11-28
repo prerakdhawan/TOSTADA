@@ -150,12 +150,12 @@ class PointDistribution:
         self.Sq_averaged = self.Sq_averaged[~np.isnan(self.Sq_averaged).any(axis=1)] #removes nan elements
         return self.Sq,self.Sq_averaged
     
-    def RealSpaceCorrelations(self,dr=None):
+    def RealSpaceCorrelations(self,dr=None,custom_pos=None, r_max=None, custom_bins=None, is_periodic=False):
         """
         Computes real-space correlation function (two-point correlation function). For details, refer to `Pair_correlation()` method.
         """
         dr = np.sqrt(2)*6*self.dmean/100 if dr is None else dr
-        self.G2r = self.Pair_correlation()
+        self.G2r = self.Pair_correlation(dr=dr, custom_pos=custom_pos, r_max=r_max, custom_bins=custom_bins,is_periodic=is_periodic)
         self.G2r_averaged = stats.angular_average(self.G2r,dr)
         return self.G2r,self.G2r_averaged
     
@@ -682,21 +682,49 @@ class PointDistribution:
         print (Ndata.devices())
         return Ndata
 
-    def Pair_correlation(self,custom_pos=None, r_max=None, dr=None,custom_bins=None):
-        """
-        Two-point correlation function G_2(r) for the weighted/un-weighted point-distribution in 2D/3D. Uses Nd-histogram and hence non-differentiable. 
-        
+    def Pair_correlation(self,custom_pos=None, r_max=None, dr=None,custom_bins=None, is_periodic=False):
+        r"""
+        Two-point correlation function :math:`G_2(\vec{r})` for the weighted/un-weighted point-distribution in 2D/3D. Uses an Nd-histogram of all pair difference vectors and is hence non-differentiable. 
+        For differentiability, either use Kernel-Density-Estimation or the StructureFactor (FFT) implementation.
+
+        Normalized against the ideal-gas expectation, so an uncorrelated point set gives
+        :math:`G_2 = 1` at every separation. Note that ``pair_corr_Sq_jax`` returns
+        :math:`h(r) = G_2(r) - 1` instead, which tends to 0.
+
         Parameters
         ----------
-        r_max : float
-            Maximum length to which point-correlations are evaluated. Default: 6 x mean interparticle distance
-        dr : float
-            Resolution of the point-correlations. Default: r_max/100.
+        custom_pos : numpy.ndarray, default: ``self.positions``
+            Particle positions of shape ``(N, 2)`` or ``(N, 3)``.
+
+        r_max : float, default: ``6 * self.dmean``
+            Side length of the histogram window. With the default bins, difference vectors are evaluated
+            from about ``-r_max/2`` to ``r_max/2`` along each axis.
+
+        dr : float, default: ``r_max / 100``
+            Width of the default bins. Bins are anchored so that one is centred exactly on
+            :math:`\vec{r} = 0` for any ``dr``.
+
+        custom_bins : numpy.ndarray, optional
+            1D array of shape ``(n_bins + 1,)`` with bin edges, used for every axis. If None, edges are generated from ``r_max`` and ``dr``.
+            Bin volumes are taken from the edges themselves, so non-uniform binning normalizes correctly and ``dr`` need not match.
+
+        is_periodic : bool, default: ``False``
+            Whether the point set lives on a periodic box. Selects the finite-size correction.
+
+            - ``True``: difference vectors are wrapped by the minimum-image convention. Exact for a periodic structure.
+            - ``False``: the histogram is divided by the fraction of the box available at each
+              separation, :math:`\prod_d (1 - |r_d| / L_d)`. Cells where that fraction drops below
+              ``1e-3`` are returned as NaN rather than amplified by a near-zero divisor.
+
+            Applying the wrong one is worse than applying neither, so match it to how the structure was generated.
 
         Returns
         -------
-        G2data : numpy.Ndarray
-            G2data[0],G2data[1] ... are distances and G2data[-1] is the point-correlation in ndim.
+        G2data : jax.Array
+            Array of shape ``(3, n_bins, n_bins)`` in 2D or ``(4, n_bins, n_bins, n_bins)`` in 3D.
+            ``G2data[:-1]`` are the grids of the difference vector components (bin centres) and
+            ``G2data[-1]`` is :math:`G_2`. ``n_bins`` is the number of bin edges minus one.
+
         """
         if r_max is None:
             r_max = 6 * self.dmean
@@ -704,33 +732,47 @@ class PointDistribution:
             dr = r_max / 100  
 
         custom_pos = custom_pos if custom_pos is not None else self.positions
+        npts = custom_pos.shape[0]
         if self.weights is None:                                                  
             pair_weights = None
-            mean_sq = 0
+            mean_sq = 1
             
         else:   
             _w  = jnp.asarray(self.weights)
-            pair_weights  = jnp.real(jnp.conj(_w[:,None]) * _w[:,None]).reshape(-1) #!Assumes isotropy!
+            pair_weights = jnp.real(jnp.conj(_w[:, None]) * _w[None, :]).reshape(-1) #!Assumes isotropy!
             mean_sq = float(jnp.abs(jnp.mean(_w)) ** 2)
+            if mean_sq <= 0:
+                mean_sq = 1.0
 
         # Calculate histogram bin edges for pair distances
-        bins2 = jnp.arange(dr, r_max / 2 + dr, dr)
-        _bins2 = jnp.arange(-r_max / 2 - dr, 0, dr)
-        bins2 = jnp.concatenate([_bins2, bins2])
+        nb = max(int(round(r_max / (2*dr))), 1)
+        bins2 = (jnp.arange(-nb,nb+2)-0.5)*dr 
 
         # Calculate pairwise differences
         delta = custom_pos[:, jnp.newaxis, :] - custom_pos[jnp.newaxis, :, :]
         delta = delta.reshape(-1, custom_pos.shape[1])
-        
+        dvec = delta[:,:self.ndim]
+        box = jnp.asarray(self.BoxSize[:self.ndim],dtype=float)
+        if is_periodic:
+            dvec = dvec - box * jnp.round(dvec/box)
+        self_pair = jnp.eye(npts,dtype=bool).reshape(-1)
+        pair_weights = jnp.where(self_pair,0.0, 1.0 if pair_weights is None else pair_weights)
         _bins = custom_bins if custom_bins is not None else bins2
         #Vol = ((jnp.max(_bins) - jnp.min(_bins))/2)**2
-        Data = jnp.histogramdd(delta[:, :self.ndim], bins=[_bins]*self.ndim, weights=pair_weights)
-        axes = [e[:-1] for e in Data[1]]
+        Data = jnp.histogramdd(dvec, bins=[_bins]*self.ndim, weights=pair_weights)
+        axes = [(e[:-1] + e[1:]) / 2 for e in Data[1]]
         # Calculate two-point correlation function grid
-        Grid = jnp.array(jnp.meshgrid(*axes))
-        denom = self.totalparticles*self.particledensity * jnp.power(dr,self.ndim)
-        G2data = jnp.concatenate((Grid,Data[0][None,:,:]/denom ), axis=0) 
-        G2data = G2data.at[-1].add(-mean_sq)
+        Grid = jnp.array(jnp.meshgrid(*axes,indexing='ij'))
+        cell_vol = jnp.diff(Data[1][0])
+        for e in Data[1][1:]:
+            cell_vol = cell_vol[..., None] * jnp.diff(e)
+        denom = self.totalparticles*self.particledensity * cell_vol
+        if is_periodic:
+            avail = 1.0
+        else:
+            avail = jnp.prod(jnp.clip(1.0 - jnp.abs(Grid) / box.reshape([-1] + [1] * self.ndim),0.0, None), axis=0)
+            avail = jnp.where(avail > 1e-3, avail, jnp.nan)
+        G2data = jnp.concatenate((Grid, (Data[0] / denom / avail/mean_sq)[None, ...]), axis=0)
         return G2data
 
     def pair_corr_Sq_jax(self,Sq=None,kmax=None):
@@ -768,7 +810,55 @@ class PointDistribution:
         Grid = jnp.array(jnp.meshgrid(*r_axes, indexing='ij'))
         G2data = jnp.concatenate((Grid,(1+hr)[None,...] ), axis=0) 
         return G2data
+    
+    def compute_principal_ACF(self, G2data=None, width=2, **kwargs):
+        r"""
+        Cuts of :math:`G_2(\vec{r})` along the principal axes, as the point-distribution counterpart of ``PhaseDistribution.compute_principal_ACF``.
+        Unlike the phase version, the axis coordinates are read directly from ``G2data`` rather than rebuilt from a pixel index and ``self.resolution``.
 
+        Parameters
+        ----------
+        G2data : jax.Array, optional
+            Pre-computed correlation map of shape ``(ndim + 1, n_bins, ...)``, as returned
+            by ``Pair_correlation`` or ``pair_corr_Sq_jax``. If None, ``Pair_correlation`` is called and ``**kwargs`` are forwarded to it.
+
+        width : int, default: ``2``
+            Half-thickness, in bins, of the slab averaged transverse to each cut.
+
+        **kwargs
+            Forwarded to ``Pair_correlation`` when ``G2data`` is None, e.g. ``r_max``, ``dr``, ``is_periodic``.
+
+        Returns
+        -------
+        ACFdata : numpy.ndarray
+
+        """
+        if G2data is None:
+            G2data = self.Pair_correlation(**kwargs)
+        G2data = np.asarray(G2data)
+        G2 = G2data[-1]
+        coords, centre = [], []
+        for d in range(self.ndim):
+            sl = [0]*self.ndim
+            sl[d] = slice(None)
+            c = G2data[d][tuple(sl)]
+            coords.append(c)
+            centre.append(int(np.argmin(np.abs(c))))
+
+        out = []
+        for d in range(self.ndim):
+            sl = []
+            for e in range(self.ndim):
+                if e == d:
+                    sl.append(slice(centre[e], None))
+                else:
+                    sl.append(slice(max(centre[e]-width, 0), centre[e]+width+1))
+            block = G2[tuple(sl)]
+            c_d = np.nanmean(block, axis=tuple(i for i in range(self.ndim) if i != d))
+            h_d = coords[d][centre[d]:] - coords[d][centre[d]]
+            out.append(np.c_[h_d, c_d])
+        return np.asarray(out)
+    
     def overlap(self,D0,custom_pos=None):
         """
         Checks for overlapping particles in 2D/3D. 

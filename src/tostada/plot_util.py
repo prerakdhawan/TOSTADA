@@ -63,7 +63,7 @@ class Visualize:
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
         
-    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=20,cmap='cividis'):
+    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=10,cmap='cividis',**kwargs):
         """
         Plots two-point statistics of the dataset. 
         If PointDistribution, plots the two-point correlation function g_2(r). If PhaseDistribution, plots the auto-covariance ACF(r).
@@ -76,8 +76,10 @@ class Visualize:
         if (Rmax is None):
             Rmax = self.distribution.Lx/4
         if isinstance(self.distribution, PointDistribution):
+            custom_bins = kwargs.get('custom_bins',None)
+            is_periodic = kwargs.get('is_periodic',False)
             #return self._plot_structurefactor(ax,kmax,vmax,cmap)
-            return self._plot_g2r([ax1,ax2],dr,Rmax,vmax,cmap)
+            return self._plot_g2r([ax1,ax2],dr,Rmax,is_periodic,custom_bins,vmax,cmap)
         elif isinstance(self.distribution, PhaseDistribution):
             #return self._plot_spectraldensity(ax,kmax,vmax,cmap)
             return self._plot_ACF([ax1,ax2],dr,Rmax,vmax,cmap)
@@ -169,16 +171,16 @@ class Visualize:
         ax[1].set_ylabel('$\\tilde{S}(|\\mathbf{q}|)$',fontsize=14)
         return ax
     
-    def _plot_g2r(self,ax, dr, Rmax,vmax,cmap):
+    def _plot_g2r(self,ax, dr, Rmax, is_periodic, custom_bins,vmax,cmap): 
         #if not hasattr(self.distribution, 'Sq_averaged'):
-        G2r = self.distribution.RealSpaceCorrelations(dr=dr)
+        G2r = self.distribution.RealSpaceCorrelations(dr=dr,r_max=Rmax, custom_bins=custom_bins,is_periodic=is_periodic)
         cax = ax[0].pcolormesh(self.distribution.G2r[0],self.distribution.G2r[1],self.distribution.G2r[2],vmax=vmax,cmap=cmap)
         ax[0].figure.colorbar(cax,ax=ax[0])
         ax[0].set_title('Pair correlation $G_{2}(\\mathbf{r})$')
         ax[0].set_xlabel('$x_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_ylabel('$y_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
-        ax[0].set_xlim(-Rmax,Rmax)
-        ax[0].set_ylim(-Rmax,Rmax)
+        ax[0].set_xlim(-Rmax/2,Rmax/2)
+        ax[0].set_ylim(-Rmax/2,Rmax/2)
 
         ax[1].plot(self.distribution.G2r_averaged[:,0],self.distribution.G2r_averaged[:,1])
         ax[1].set_xlim(0,Rmax)
@@ -206,18 +208,18 @@ class Visualize:
         ax[0].set_ylim(-Rmax,Rmax)
         ACF_averaged = stats.angular_average(self.distribution.ACF,dr)
         ax[1].plot(ACF_averaged[:,0],ACF_averaged[:,1])
-        ax[1].set_xlim(0,Rmax)
+        ax[1].set_xlim(0,Rmax/np.sqrt(2))
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('ACF $(|\\mathbf{r}|)$',fontsize=14)
         return ax#self.fig, self.ax
     
-    def plot_principal_ACF(self,ax=None,fontsize=13):
+    def plot_principal_ACF(self,ax=None,fontsize=13,**kwargs):
         """
         Plots the principal auto-correlation function values (along each perpendicular axes). 
         """
         if ax is None:
             fig, ax = plt.subplots(figsize=(7, 6))
-        ACF = self.distribution.compute_principal_ACF()
+        ACF = self.distribution.compute_principal_ACF(**kwargs)
         for i in range(ACF.shape[0]):
             ax.plot(ACF[i][:,0],ACF[i][:,1],label='$C_{i}$'.format(i=i))
         ax.set_xlabel('R ($\\mathrm{\\mu}$m)',fontsize=fontsize)
