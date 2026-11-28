@@ -750,18 +750,23 @@ class PointDistribution:
         G2data : ndarray
             Pair correlation in 2D/3D using structure factor.
         """
-        #Sq = self.Sk_jax_custom(kmax=kmax)
-        #Sq = self.Sk_jax_custom(kmax=kmax) if jnp.logical_and(kmax is not None,Sq is None) else Sq
-        #Sq = jnp.where(Sq is None, self.Sk_jax_custom(kmax=kmax), Sq)
-        
-        #if not hasattr(self, 'Sq'):
-        #    S = self.Sk_jax_custom()
+        if Sq is None:
+            Sq = self.Sk_jax_custom(kmax=kmax)
+        Sq = jnp.asarray(Sq)
+        shape = Sq[-1].shape
+        r_axes, cell = [], 1.0
+        for d in range(self.ndim):
+            nd = shape[d]
+            dq = (jnp.max(Sq[d]) - jnp.min(Sq[d])) / (nd - 1)
+            dr = 2*jnp.pi/(nd*dq)
+            r_axes.append((jnp.arange(nd) - nd//2) * dr)
+            cell *= dr
         kmax=jnp.max(Sq[0])
-        Gr = jnp.abs(jnp.fft.fftshift(jnp.fft.ifftn(Sq[-1] - 1)))
+        hr = jnp.real(jnp.fft.fftshift(jnp.fft.ifftn(jnp.fft.ifftshift(Sq[-1] - 1.0))))
+        hr = hr / (self.particledensity * cell)
         # Generate x and y spatial grids
-        Shape = Sq[0].shape
-        Grid = jnp.array(jnp.meshgrid(*[jnp.linspace(-self.BoxSize[0]/2,self.BoxSize[0]/2,Shape[0])]*self.ndim))
-        G2data = jnp.concatenate((Grid,Gr[None,:,:]*kmax ), axis=0) 
+        Grid = jnp.array(jnp.meshgrid(*r_axes, indexing='ij'))
+        G2data = jnp.concatenate((Grid,(1+hr)[None,...] ), axis=0) 
         return G2data
 
     def overlap(self,D0,custom_pos=None):
