@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.3 - 2026-11-29
+- Fixed SphericalContactDistribution. Gave H(1)=0 always, broke on non-binary images, and crashed in 3D; now exact, ~200x faster, with edge correction.
+
 ## 0.6.2 - 2026-11-28
 - Added: is_periodic in Pair_correlation, selecting minimum-image or box-fraction correction for finite-size effects.
 

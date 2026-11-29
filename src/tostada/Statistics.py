@@ -8,6 +8,8 @@ from scipy.optimize import curve_fit
 import matplotlib.pyplot as plt
 import scipy.special as sps
 from scipy.signal import find_peaks, medfilt
+from scipy.ndimage import label
+import warnings
 
 def angular_average(data,dkx):
     """
@@ -289,12 +291,79 @@ def dmean_from_qpeak(array,factor=np.sqrt(3)/2):
     dmean = factor * (2*np.pi/q_peak)
     return dmean
 
-def SphericalContactDistribution(image,resolution):
-    """
-    Relevant only for PhaseDistribution. Computes Spherical Contact Distribution for a porous media. H(r) : [0,infinity) -> [0,1] 
-    For each r>=0, the value of H(r) is the conditional probability that the minimum distance from a randomly selected point of the pore phase to the solid phase is less or equal than r. 
-    H(r) is computed using an increasing.
+def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_correction=True):
+    r"""
+    Spherical contact distribution :math:`H(r)` of the pore phase of a porous medium. Relevant only for PhaseDistribution.
 
+    For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
+    from a uniformly random point of the pore phase to the solid phase is at most
+    :math:`r`. It increases monotonically from 0 to 1, and its derivative
+    :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+
+    Computed from a single Euclidean distance transform: :math:`H(r)` is the empirical CDF of the pore-to-solid distance. 
+
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Image data (2D or 3D). The pore phase is ``image == 0``; anything non-zero is solid, so 0/1, boolean and 0/255 images all work.
+
+    resolution : float or sequence of float
+        Physical size of a pixel/voxel. Pass a sequence of length ``image.ndim`` for anisotropic voxels; distances are then measured in physical units along each axis.
+
+    r_max : float, default: largest pore-to-solid distance in the image
+        Largest radius evaluated, in the same units as ``resolution``.
+
+    n_r : int, optional
+        Number of radii sampled between 0 and ``r_max``. If None, radii are spaced by one voxel. 
+        The distance transform is continuous, so :math:`H(r)` can be sampled as finely as wanted at no extra cost.
+
+    edge_correction : bool, default: ``True``
+        Restrict the sample to pore voxels at least ``r_max`` from the image border (minus sampling). 
+
+    Returns
+    -------
+    r, H(r) : numpy.ndarray
+        Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
+
+    """
+    image = np.asarray(image)
+    pore = (image == 0)
+    if not pore.any():
+        raise ValueError("No pore phase found: `image == 0` selects nothing.")
+
+    samp = np.broadcast_to(np.asarray(resolution, dtype=float), (image.ndim,))
+    dist = distance_transform_edt(pore, sampling=samp)
+
+    if r_max is None:
+        r_max = float(dist[pore].max())
+    step = float(np.min(samp))
+    R = (np.arange(0.0, r_max + step, step) if n_r is None else np.linspace(0.0, r_max, int(n_r)))
+    sel = pore
+    if edge_correction:
+        border = np.full(image.shape, np.inf)
+        for ax in range(image.ndim):
+            n = image.shape[ax]
+            b = np.minimum(np.arange(n), n - 1 - np.arange(n)) * samp[ax]
+            shape = [1]*image.ndim; shape[ax] = n
+            border = np.minimum(border, b.reshape(shape))
+        trial = pore & (border >= r_max)
+        if trial.sum() < 0.01*pore.sum():
+            warnings.warn("edge_correction would discard more than 99% of the pore "
+                          "phase at this r_max; falling back to no correction. "
+                          "Lower r_max or set edge_correction=False.", RuntimeWarning)
+        else:
+            sel = trial
+
+    dv = dist[sel]
+    if r_max is None:
+        R = (np.arange(0.0, dv.max() + step, step) if n_r is None else np.linspace(0.0, dv.max(), int(n_r)))
+    H_r_values = np.array([np.mean(dv <= r) for r in R])
+    return np.c_[R, H_r_values]
+
+def percolation(image, phase=0, connectivity=1):
+    r"""
+    Cluster statistics of one phase describing how many clusters, how much of the phase is in the largest one, and whether that phase spans the domain along each axis.
+ 
     Parameters
     ----------
     Image : numpy.Ndarray

@@ -504,9 +504,30 @@ class PhaseDistribution:
         print ('Mean center-to-center distance = {d}'.format(d=Dmean))
         return np.float32(Dmean)
     
-    def SphericalContactDistribution(self):
+    def SphericalContactDistribution(self,r_max=None, n_r=None,edge_correction=True):
         """
-        Computes Spherical Contact Distribution for a porous object (2D or 3D). See Statistics.py for further details.
+        Computes Spherical Contact Distribution H(r) for a porous object (2D or 3D). 
+        For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
+        from a uniformly random point of the pore phase to the solid phase is at most
+        :math:`r`. It increases monotonically from 0 to 1, and its derivative
+        :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+
+        Parameters
+        ----------
+        r_max : float, default: largest pore-to-solid distance in the image
+            Largest radius evaluated, in the same units as ``resolution``.
+
+        n_r : int, optional
+            Number of radii sampled between 0 and ``r_max``. If None, radii are spaced by one voxel. 
+            The distance transform is continuous, so :math:`H(r)` can be sampled as finely as wanted at no extra cost.
+
+        edge_correction : bool, default: ``True``
+            Restrict the sample to pore voxels at least ``r_max`` from the image border (minus sampling). 
+
+        Returns
+        -------
+        scd : numpy.ndarray
+            Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
         """
         scd = stats.SphericalContactDistribution(self.image,self.resolution)
         return scd
