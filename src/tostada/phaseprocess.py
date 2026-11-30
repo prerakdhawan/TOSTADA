@@ -5,7 +5,6 @@ from tostada.pointprocess import Pointprocess
 import tostada.Statistics as stats
 import tostada.util.Utility
 import tostada.GaussianRandomFunction as grf
-from tostada.physics import CahnHilliard
 import numpy as np
 import scipy as sp
 import os
@@ -312,7 +311,7 @@ class Phaseprocess:
             Width of the seed edge. Default: 0.2 wavelength of the first shell.
         spread : float
             0: sharp Bragg peaks, an ordered (quasi)crystal.
-            \> 0: every peak is broadened into a Gaussian blob of this width in q, with
+            greater than 0: every peak is broadened into a Gaussian blob of this width in q, with
             random phases. The result keeps the n-fold orientational order but has no
             translational order (a disordered field with n-fold statistics).
         phases : 'aligned' or 'random'
