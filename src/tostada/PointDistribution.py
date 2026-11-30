@@ -396,42 +396,6 @@ class PointDistribution:
         print ('Morphology object created')
         return Mor
     
-    #Delete this after checking Optimization.py. Now implemented in Statistics.py        
-    def angular_average(self,XYS,dkx):
-        """
-        Parameters
-        ----------
-        X : ...
-        Y : ...
-        S : ...
-
-        Returns
-        -------
-        angular average of structure factor, excluding kx,ky=0 components.
-        """
-        
-        X0=XYS[0]
-        Y0=XYS[1]
-        S0=XYS[2]
-        
-        nkx=X0.shape[0] #same shape as the x-axis of the 2D plot
-        
-        k1d=np.sqrt(np.square(X0)+np.square(Y0)).flatten()
-        S1d=S0.flatten()
-        S_k=np.zeros((len(k1d),2))
-        S_k[:,0]=k1d
-        S_k[:,1]=S1d
-
-        k1dbins=np.arange(dkx,(nkx+0.5)*dkx,dkx) #1D bins
-        S_ks,S_kk,binindex=binned_statistic(S_k[:,0],S_k[:,1],statistic="mean",bins=k1dbins)
-        S_kk,S_kktmp,binindextmp=binned_statistic(S_k[:,0],S_k[:,0],statistic="mean",bins=k1dbins)
-        
-        S_k=np.zeros((len(k1dbins)-2,2))
-        S_k[:,0]=S_kk[:-1]
-        S_k[:,1]=S_ks[:-1]
-
-        return S_k
-    
     def tessellate(self, copies=1, cell_size=None, return_dist=False):
         """
         Tessellate M copies of N particles in 2D/3D. Useful for periodic boundaries. Similar to tesselate in PhaseDistribution.
