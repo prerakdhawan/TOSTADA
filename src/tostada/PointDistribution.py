@@ -14,6 +14,7 @@ from scipy.spatial import Voronoi
 import pickle
 from skimage import measure, draw
 from matplotlib.path import Path
+import warnings
 
 try:
     import cupy as cp
@@ -112,7 +113,62 @@ class PointDistribution:
             A = pickle.load(f)
             print ('File loaded with filename {f}'.format(f=filename+'.pkl'))
         return A 
-        
+
+    def number_variance(self, R_list, n_windows=2000, seed=0,
+                        is_periodic=False, origin=None):
+        r"""
+        Number variance :math:`\sigma^2_N(R)`: the variance of the point count inside a spherical window of radius :math:`R` placed randomly.
+
+        In :math:`d` dimensions :math:`\sigma^2_N \sim R^d` for a Poisson pattern and
+        :math:`\sim R^{d-1}` for a hyperuniform one.
+
+        Parameters
+        ----------
+        R_list : array_like
+            Window radii. With ``is_periodic=False`` keep these below about ``L/4``: the region available for window centres is ``(L - 2R)**ndim``, 
+            so it vanishes as R approaches ``L/2`` and the variance becomes noise.
+        n_windows : int, default: ``2000``
+            Windows sampled per radius.
+        seed : int, default: ``0``
+            Seed for window placement.
+        is_periodic : bool, default: ``False``
+            If True, windows are placed anywhere and counted under the minimum-image convention, which uses the whole box at every R and allows R up to ``L/2``.
+        origin : sequence of float, optional
+            Lower corner of the domain. Defaults to the minimum coordinate present, so points on ``[-L/2, L/2]`` work without translation.
+
+        Returns
+        -------
+        ndarray of shape ``(len(R_list), 2)``
+            Column 0 is :math:`R`, column 1 is :math:`\sigma^2_N(R)`. Radii too large for the box return NaN.
+        """
+        rng = np.random.default_rng(seed)
+        pos = np.asarray(self.positions, dtype=float)
+        keep = pos.max(axis=0) - pos.min(axis=0) > 0 
+        if not keep.all():
+            warnings.warn("dropping {} constant coordinate column(s); treating the data "
+                        "as {}D.".format(int((~keep).sum()), int(keep.sum())), RuntimeWarning)
+            pos = pos[:, keep]
+        d = pos.shape[1]
+        L = np.broadcast_to(np.asarray(self.BoxSize, dtype=float).ravel()[:d], (d,))
+        lo = pos.min(axis=0) if origin is None else np.asarray(origin, float) 
+
+        out = []
+        for R in np.atleast_1d(R_list):
+            if R <= 0 or np.any(2*R > L):
+                out.append(np.nan); continue
+            if is_periodic:
+                c = rng.uniform(lo, lo + L, size=(n_windows, d))
+                cnt = []
+                for ci in c:
+                    dd = np.abs(pos - ci)
+                    dd = np.minimum(dd, L - dd)         # minimum image
+                    cnt.append(np.count_nonzero(np.sum(dd**2, axis=1) <= R*R))
+            else:
+                c = rng.uniform(lo + R, lo + L - R, size=(n_windows, d))
+                cnt = [np.count_nonzero(np.sum((pos - ci)**2, axis=1) <= R*R) for ci in c]
+            out.append(np.var(cnt))
+        return np.c_[np.atleast_1d(R_list), out]
+
     def ReciprocalSpace(self,kmax,dkx=None,**kwargs):
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
         """

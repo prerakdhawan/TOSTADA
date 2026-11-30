@@ -529,8 +529,41 @@ class PhaseDistribution:
         scd : numpy.ndarray
             Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
         """
-        scd = stats.SphericalContactDistribution(self.image,self.resolution)
+        scd = stats.SphericalContactDistribution(self.image,self.resolution,r_max=r_max, n_r=n_r,edge_correction=edge_correction)
         return scd
+    
+    def volume_fraction_variance(self,R_list, phase=1):
+        r"""
+        Local volume-fraction variance :math:`\sigma^2_\tau(R)` of a two-phase medium. Similar to its point distribution counterpart.
+        Measure the variance of the fraction of `phase` inside a spherical window of radius :math:`R`.
+    
+        The phase-field counterpart of :func:`number_variance`. In :math:`d` dimensions
+        :math:`\sigma^2_\tau \sim R^{-d}` for a non-hyperuniform medium and
+        :math:`\sim R^{-(d+1)}` for a hyperuniform one. Evaluated at every window position by FFT convolution, so no sampling noise.
+    
+        Parameters
+        ----------
+        R_list : array_like
+            Window radii, in the same units as ``resolution``.
+        phase : int, default: ``1``
+            Value identifying the phase whose fraction is measured.
+    
+        Returns
+        -------
+        ndarray of shape ``(len(R_list), 2)``
+            Column 0 is :math:`R`, column 1 is :math:`\sigma^2_\tau(R)`.
+        """
+        from scipy.signal import fftconvolve
+        from skimage.morphology import ball, disk
+        im = (np.asarray(self.image) == phase).astype(float)
+        res = float(np.min(np.broadcast_to(np.asarray(self.resolution, float), (im.ndim,))))
+        out = []
+        for R in np.atleast_1d(R_list):
+            k = int(round(R/res))
+            kern = (ball(k) if im.ndim == 3 else disk(k)).astype(np.float32)   
+            loc = fftconvolve(im, kern, mode='valid') / kern.sum()
+            out.append(loc.var())
+        return np.c_[np.atleast_1d(R_list), out]
 
     def remove_plane(self):
         """

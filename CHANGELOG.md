@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.4 - 2026-11-30
+- Added number variance for point distributions and volume fraction variance for phase distributions.
+
 ## 0.6.3 - 2026-11-29
 - Fixed SphericalContactDistribution. Gave H(1)=0 always, broke on non-binary images, and crashed in 3D; now exact, ~200x faster, with edge correction.
 
