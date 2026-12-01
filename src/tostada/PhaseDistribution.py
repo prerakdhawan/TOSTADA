@@ -370,30 +370,90 @@ class PhaseDistribution:
     
     def Hyperuniformity_data(self,hud_class=False, pad=2,roi=20,fwhm=True,**kwargs):
         """
-        Spectral width (FWHM) and Hyperuniformity index of the structures. See Statistics.py for further details.
+        Spectral width (FWHM) and hyperuniformity index H of the phase distribution.
+
+        Thin wrapper around ``Statistics.fwhm_and_H``, which holds the full description of the estimator, its model and its limitations. 
+        This method computes the angularly averaged spectral density first if it is not already available, prints a summary, and returns the raw result.
+
+        The hyperuniformity index is ``H = X0 / X(q_peak)``, obtained by fitting ``X(q) = X0 + A q**alpha`` to the small-``q`` data, where
+        ``X(q_peak)`` is the height of the first dominant structural peak. H is dimensionless and non-negative: ``H = 0`` means the zero-wavevector
+        level lies below what this measurement can resolve, **not** that the structure is perfectly hyperuniform. Pass ``fit_param=True`` to print
+        the resolution ``sigma_H`` alongside it, and quote the pair.
+
+        Parameters
+        ----------
+        hud_class : bool, optional
+            If True, also return the amplitude ``A`` and exponent ``alpha`` of
+            the small-``q`` fit. ``alpha`` classifies the hyperuniformity:
+            greater than 1 is class I, equal to 1 class II, between 0 and 1 class III. Default is False.
+        pad : int, optional
+            Number of leading q bins to skip, i.e. the points closest to
+            ``q = 0`` where the angular average is least reliable. Default is 2.
+        roi : int, optional
+            Half-width, in samples, of the window around the structural peak
+            searched for the half-maximum crossings. Default is 20.
+        fwhm : bool, optional
+            If True, prepend the spectral width to the returned array.
+            Default is True.
+        **kwargs
+            Forwarded to ``Statistics.fwhm_and_H``. Recognised keys and their
+            defaults here: ``q_ind_max`` (None), ``q_fit_max`` (None),
+            ``q_fit_frac`` (0.45), ``smooth`` (False), ``smooth_window`` (5),
+            ``peak_factor`` (0.5), ``fit_param`` (False).
+
+            The small-``q`` fit window is chosen automatically as
+            ``q < q_fit_frac * q_peak``, so it scales with the structure rather
+            than with the FFT grid and needs no per-dataset tuning. Override it
+            with ``q_fit_max`` in physical ``q`` units, or with ``q_ind_max``
+            by index; an index window is tied to the pixel grid and will not be
+            comparable between images of different size.
+
+        Returns
+        -------
+        ndarray or float
+            - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
+            - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
+            - ``fwhm=False, hud_class=False`` : ``H``, as a float
+            - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+
+            ``fwhm`` is NaN if the structural peak does not reach the
+            half-maximum level.
+
+        See Also
+        --------
+        Statistics.fwhm_and_H : the estimator, with its full documentation.
+        ReciprocalSpace : computes and stores ``self.Xq_averaged``.
+
+        Examples
+        --------
+        >>> fwhm, H = phase.Hyperuniformity_data()
+        >>> fwhm, H, A, alpha = phase.Hyperuniformity_data(hud_class=True,
+        ...                                                fit_param=True)
         """
         if not hasattr(self, 'Xq_averaged'):
             Xq = self.ReciprocalSpace()
-        q_ind_max = kwargs.get('q_ind_max',4)
+        q_ind_max = kwargs.get('q_ind_max',None)
         smooth = kwargs.get('smooth',False)
         smooth_window = kwargs.get('smooth_window',5)
         peak_factor = kwargs.get('peak_factor',0.5)
         fit_param = kwargs.get('fit_param',False)
+        q_fit_max = kwargs.get('q_fit_max',None)
+        q_fit_frac = kwargs.get('q_fit_frac',0.45)
         Hdata = stats.fwhm_and_H(self.Xq_averaged,hud_class=hud_class,q_ind_max=q_ind_max,
                                 smooth=smooth,smooth_window=smooth_window,pad=pad,
-                                roi=roi,fwhm=fwhm,peak_factor=peak_factor,fit_param=fit_param)
+                                roi=roi,fwhm=fwhm,peak_factor=peak_factor,fit_param=fit_param,q_fit_max=q_fit_max,q_fit_frac=q_fit_frac)
         if (fwhm==True):
             print ('Spectral Width of the structural peak={p}'.format(p=Hdata[0]))
             print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[1]))
         else:
-            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata))
+            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[0] if hud_class==True else Hdata))
         if (hud_class==True):
-            print ('HUD class with alpha={a}'.format(a=Hdata[3]))
+            print ('HUD class with alpha={a}'.format(a=Hdata[-1]))
         return Hdata
 
     def translational_order_metric(self,q_threshold=None,pad=0,**kwargs):
         r"""
-        Translational order metric for the given phase distribution. It quantifies "ordered-ness" in a system and vanishes for a poisson point process. For crystalline, poly-crystalline type processes, it diverges in the thermodynamic limit.
+       Un-normalized translational order metric for the given phase distribution. It quantifies "ordered-ness" in a system and vanishes for a poisson point process. For crystalline, poly-crystalline type processes, it diverges in the thermodynamic limit.
 
         .. math::
 
@@ -416,11 +476,11 @@ class PhaseDistribution:
             Translational order metric
 
         """
-        pre_factor = kwargs.get('pre_factor',1)
+        pre_factor = kwargs.get('pre_factor',self.resolution**self.ndim)
         if not hasattr(self, 'Xq_averaged'):
             Xq = self.ReciprocalSpace()
         q_threshold = np.nanmax(self.Xq_averaged[:,0]) if q_threshold is None else q_threshold
-        tau = stats.tau(self.Xq_averaged - (self.volumefraction * (1-self.volumefraction)),spectrum_type='xq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor)
+        tau = stats.tau(self.Xq_averaged,spectrum_type='xq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor)
         return tau
     
     def Dmean_from_q(self,factor=1,kmax=100):
@@ -433,12 +493,84 @@ class PhaseDistribution:
         print ('Mean center-to-center distance = {d}'.format(d=Dmean))
         return np.float32(Dmean)
     
-    def SphericalContactDistribution(self):
+    def SphericalContactDistribution(self,r_max=None, n_r=None,edge_correction=True):
         """
-        Computes Spherical Contact Distribution for a porous object (2D or 3D). See Statistics.py for further details.
+        Computes Spherical Contact Distribution H(r) for a porous object (2D or 3D). 
+        For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
+        from a uniformly random point of the pore phase to the solid phase is at most
+        :math:`r`. It increases monotonically from 0 to 1, and its derivative
+        :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+
+        Parameters
+        ----------
+        r_max : float, default: largest pore-to-solid distance in the image
+            Largest radius evaluated, in the same units as ``resolution``.
+
+        n_r : int, optional
+            Number of radii sampled between 0 and ``r_max``. If None, radii are spaced by one voxel. 
+            The distance transform is continuous, so :math:`H(r)` can be sampled as finely as wanted at no extra cost.
+
+        edge_correction : bool, default: ``True``
+            Restrict the sample to pore voxels at least ``r_max`` from the image border (minus sampling). 
+
+        Returns
+        -------
+        scd : numpy.ndarray
+            Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
         """
-        scd = stats.SphericalContactDistribution(self.image,self.resolution)
+        scd = stats.SphericalContactDistribution(self.image,self.resolution,r_max=r_max, n_r=n_r,edge_correction=edge_correction)
         return scd
+
+    def Percolation(self,phase_ind,connectivity=1):
+        r"""
+        Cluster statistics of the given phase describing how many clusters and how much of the given phase is in the largest one, and whether that phase spans the domain along each axis in 2D/3D.
+    
+        Parameters
+        ----------
+        phase_ind : int, default: ``0``
+            Value identifying the phase to analyse. 0 is the pore phase by convention.
+        connectivity : int, default: ``1``
+            1 for face connectivity (4 neighbours in 2D, 6 in 3D), 2 for face + corners (8 neighbours in 2D, 26 in 3D).
+    
+        Returns
+        -------
+        dict
+            ``n_clusters``, ``largest_fraction`` (of the phase, not of the image) and ``spans``, a list of one bool per axis.
+        """
+        return stats.percolation(self.image, phase=phase_ind,connectivity=connectivity)
+
+    def volume_fraction_variance(self,R_list, phase=1):
+        r"""
+        Local volume-fraction variance :math:`\sigma^2_\tau(R)` of a two-phase medium. Similar to its point distribution counterpart.
+        Measure the variance of the fraction of `phase` inside a spherical window of radius :math:`R`.
+    
+        The phase-field counterpart of :func:`number_variance`. In :math:`d` dimensions
+        :math:`\sigma^2_\tau \sim R^{-d}` for a non-hyperuniform medium and
+        :math:`\sim R^{-(d+1)}` for a hyperuniform one. Evaluated at every window position by FFT convolution, so no sampling noise.
+    
+        Parameters
+        ----------
+        R_list : array_like
+            Window radii, in the same units as ``resolution``.
+        phase : int, default: ``1``
+            Value identifying the phase whose fraction is measured.
+    
+        Returns
+        -------
+        ndarray of shape ``(len(R_list), 2)``
+            Column 0 is :math:`R`, column 1 is :math:`\sigma^2_\tau(R)`.
+        """
+        from scipy.signal import fftconvolve
+        from skimage.morphology import ball, disk
+        im = (np.asarray(self.image) == phase).astype(float)
+        res = float(np.min(np.broadcast_to(np.asarray(self.resolution, float), (im.ndim,))))
+        out = []
+        for R in np.atleast_1d(R_list):
+            k = int(round(R/res))
+            kern = (ball(k) if im.ndim == 3 else disk(k)).astype(np.float32)   
+            loc = fftconvolve(im, kern, mode='valid') / kern.sum()
+            out.append(loc.var())
+        return np.c_[np.atleast_1d(R_list), out]
 
     def remove_plane(self):
         """

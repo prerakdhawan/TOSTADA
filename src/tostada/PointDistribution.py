@@ -14,6 +14,7 @@ from scipy.spatial import Voronoi
 import pickle
 from skimage import measure, draw
 from matplotlib.path import Path
+import warnings
 
 try:
     import cupy as cp
@@ -72,7 +73,7 @@ class PointDistribution:
     dmean : float
         Mean inter-particle distance.
     """
-    def __init__(self, positions, diameter, BoxSize):
+    def __init__(self, positions, diameter, BoxSize, weights=None):
         self.positions = positions
         if (self.positions.shape[1]==2):
             self.positions = np.hstack([self.positions,np.zeros(self.positions.shape[0])[:,None]])
@@ -90,6 +91,11 @@ class PointDistribution:
         self.totalparticles = self.positions.shape[0]
         self.particledensity = self.totalparticles / (self.BoxSize[0]*self.BoxSize[1]*self.BoxSize[2]**self.is_3D)  
         self.dmean = 1/np.power(self.particledensity,1/self.ndim) #mean inter-particle distance
+        self.weights = weights 
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.__dict__.setdefault("weights", None)
 
     def build_tree(self, is_periodic=True, z_periodicity = False):
         r"""
@@ -146,10 +152,65 @@ class PointDistribution:
             A = pickle.load(f)
             print ('File loaded with filename {f}'.format(f=filename+'.pkl'))
         return A 
-        
+
+    def number_variance(self, R_list, n_windows=2000, seed=0,
+                        is_periodic=False, origin=None):
+        r"""
+        Number variance :math:`\sigma^2_N(R)`: the variance of the point count inside a spherical window of radius :math:`R` placed randomly.
+
+        In :math:`d` dimensions :math:`\sigma^2_N \sim R^d` for a Poisson pattern and
+        :math:`\sim R^{d-1}` for a hyperuniform one.
+
+        Parameters
+        ----------
+        R_list : array_like
+            Window radii. With ``is_periodic=False`` keep these below about ``L/4``: the region available for window centres is ``(L - 2R)**ndim``, 
+            so it vanishes as R approaches ``L/2`` and the variance becomes noise.
+        n_windows : int, default: ``2000``
+            Windows sampled per radius.
+        seed : int, default: ``0``
+            Seed for window placement.
+        is_periodic : bool, default: ``False``
+            If True, windows are placed anywhere and counted under the minimum-image convention, which uses the whole box at every R and allows R up to ``L/2``.
+        origin : sequence of float, optional
+            Lower corner of the domain. Defaults to the minimum coordinate present, so points on ``[-L/2, L/2]`` work without translation.
+
+        Returns
+        -------
+        ndarray of shape ``(len(R_list), 2)``
+            Column 0 is :math:`R`, column 1 is :math:`\sigma^2_N(R)`. Radii too large for the box return NaN.
+        """
+        rng = np.random.default_rng(seed)
+        pos = np.asarray(self.positions, dtype=float)
+        keep = pos.max(axis=0) - pos.min(axis=0) > 0 
+        if not keep.all():
+            warnings.warn("dropping {} constant coordinate column(s); treating the data "
+                        "as {}D.".format(int((~keep).sum()), int(keep.sum())), RuntimeWarning)
+            pos = pos[:, keep]
+        d = pos.shape[1]
+        L = np.broadcast_to(np.asarray(self.BoxSize, dtype=float).ravel()[:d], (d,))
+        lo = pos.min(axis=0) if origin is None else np.asarray(origin, float) 
+
+        out = []
+        for R in np.atleast_1d(R_list):
+            if R <= 0 or np.any(2*R > L):
+                out.append(np.nan); continue
+            if is_periodic:
+                c = rng.uniform(lo, lo + L, size=(n_windows, d))
+                cnt = []
+                for ci in c:
+                    dd = np.abs(pos - ci)
+                    dd = np.minimum(dd, L - dd)         # minimum image
+                    cnt.append(np.count_nonzero(np.sum(dd**2, axis=1) <= R*R))
+            else:
+                c = rng.uniform(lo + R, lo + L - R, size=(n_windows, d))
+                cnt = [np.count_nonzero(np.sum((pos - ci)**2, axis=1) <= R*R) for ci in c]
+            out.append(np.var(cnt))
+        return np.c_[np.atleast_1d(R_list), out]
+
     def ReciprocalSpace(self,kmax,dkx=None,**kwargs):
         r"""
-        Computes the reciprocal space response of the given point-distribution. For details, refer to Sk_jax_custom.
+        Computes the reciprocal space response of the given weighted/un-weighted point-distribution. For details, refer to Sk_jax_custom.
         Similar to :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace()` in :class:`~tostada.PhaseDistribution.PhaseDistribution`. 
 
         Parameters
@@ -182,7 +243,7 @@ class PointDistribution:
         self.Sq_averaged = self.Sq_averaged[~np.isnan(self.Sq_averaged).any(axis=1)] #removes nan elements
         return self.Sq,self.Sq_averaged
     
-    def RealSpaceCorrelations(self,dr=None):
+    def RealSpaceCorrelations(self,dr=None,custom_pos=None, r_max=None, custom_bins=None, is_periodic=False):
         r"""
         Computes the real-space correlation function (two-point correlation function) and its angular average.
         For details, refer to :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`.
@@ -206,73 +267,92 @@ class PointDistribution:
         """
         #TODO: G2r[0] and G2r[1] are swapped relative to G2r[-1], see Pair_correlation.
         dr = np.sqrt(2)*6*self.dmean/100 if dr is None else dr
-        #TODO: Pass dr to Pair_correlation()?
-        self.G2r = self.Pair_correlation()
+        self.G2r = self.Pair_correlation(dr=dr, custom_pos=custom_pos, r_max=r_max, custom_bins=custom_bins,is_periodic=is_periodic)
         self.G2r_averaged = stats.angular_average(self.G2r,dr)
         return self.G2r,self.G2r_averaged
     
-    def Hyperuniformity_data(self,hud_class=False,kmax=80,dkx=None,pad=1,roi=10,fwhm=True,**kwargs):
-        r"""
-        Computes the spectral width (FWHM) and Hyperuniformity index of the point distribution. See :meth:`~tostada.Statistics.fwhm_and_H()` for further details.
+    def Hyperuniformity_data(self,hud_class=False,kmax=80,dkx=None,pad=1,roi=20,fwhm=True,**kwargs):
+        """
+        Spectral width (FWHM) and hyperuniformity index H of the point distribution.
 
-        Note: FWHM may not always be meaningfull for point-distributions as a measure of spectral width here since :math:`S(q) \to 1` for :math:`q>>0`
+        Thin wrapper around ``Statistics.fwhm_and_H``, which holds the full description of the estimator, its model and its limitations. 
+        This method recomputes the angularly averaged structure factor on every call, prints a summary, and returns the raw result.
+
+        The hyperuniformity index is ``H = S0 / S(q_peak)``, obtained by fitting ``S(q) = S0 + A q**alpha`` to the small-``q`` data, where
+        ``S(q_peak)`` is the height of the first dominant structural peak. H is dimensionless and never negative: ``H = 0`` means the zero-wavevector
+        level lies below what this measurement can resolve, **not** that the distribution is perfectly hyperuniform. Pass ``fit_param=True`` to
+        print the resolution ``sigma_H`` alongside it, and quote the pair.
 
         Parameters
         ----------
-        hud_class : bool, default: False
-            Passed to :meth:`~tostada.Statistics.fwhm_and_H()`, see its documentation for details.
-
-        kmax : float, default: 80
-            Maximum wave-vector for the S(q) computation.
-
-        dkx : float, default: 2*np.pi/self.BoxSize[0]
-            Passed to :meth:`~tostada.PointDistribution.PointDistribution.ReciprocalSpace()`, for details see :meth:`~tostada.PointDistribution.PointDistribution.ReciprocalSpace()`.
-
-        pad : int, default: 1
-            Passed to :meth:`~tostada.Statistics.fwhm_and_H()`, see its documentation for details.
-
-        roi : int, default: 10
-            Passed to :meth:`~tostada.Statistics.fwhm_and_H()`, see its documentation for details.
-
-        fwhm : bool, default: True
-            Whether to compute the full width at half maximum.
-
+        hud_class : bool, optional
+            If True, also return the amplitude ``A`` and exponent ``alpha`` of
+            the small-``q`` fit. ``alpha`` classifies the hyperuniformity:
+            greater than 1 is class I, equal to 1 class II, between 0 and 1 class III. Default is False.
+        kmax : float, optional
+            Largest wavevector magnitude included in the reciprocal-space calculation. Default is 80.
+        dkx : float or None, optional
+            Wavevector spacing. Defaults to the fundamental mode of the simulation box, ``2*pi / BoxSize[0]``, which is also the smallest
+            ``q`` any finite sample can report. Default is None.
+        pad : int, optional
+            Number of leading q bins to skip, i.e. the points closest to
+            ``q = 0``. Default is 1.
+        roi : int, optional
+            Half-width, in samples, of the window around the structural peak
+            searched for the half-maximum crossings. Default is 20.
+        fwhm : bool, optional
+            If True, prepend the spectral width to the returned array. Default is True.
         **kwargs
-            Additional arguments passed to :meth:`~tostada.Statistics.fwhm_and_H()`:
+            Forwarded to ``Statistics.fwhm_and_H``. Recognised keys and their
+            defaults here: ``q_ind_max`` (None), ``q_fit_max`` (None),
+            ``q_fit_frac`` (0.45), ``smooth`` (False), ``smooth_window`` (5),
+            ``peak_factor`` (0.5), ``fit_param`` (False).
 
-            - **q_ind_max** (``int``, `default:` ``4``)
-            - **smooth** (``bool``, `default:` ``False``)
-            - **smooth_window** (``int``, `default:` ``5``)
-            - **peak_factor** (``float``, `default:` ``0.5``)
-            - **fit_param** (``bool``, `default:` ``False``)
+            The small-``q`` fit window is chosen automatically as
+            ``q < q_fit_frac * q_peak``, so it scales with the structure rather
+            than with ``dkx`` and needs no per-dataset tuning. Override it with
+            ``q_fit_max`` in physical ``q`` units, or with ``q_ind_max`` by
+            index.
 
         Returns
         -------
-        Hdata : numpy.ndarray or float
-            Array of shape ``(2,)`` containing ``[fwhm, H]``, or of shape ``(4,)`` containing ``[fwhm, H, A, alpha]`` if ``hud_class`` is ``True``.
-            If ``fwhm`` and ``hud_class`` are both ``False``, ``H`` is returned as float.
-            HData including hyperuniformity index and optionally the spectral width (FWHM) and additional fitting parameters. See :meth:`~tostada.Statistics.fwhm_and_H()` for details.
+        ndarray or float
+            - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
+            - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
+            - ``fwhm=False, hud_class=False`` : ``H``, as a float
+            - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+
+        See Also
+        --------
+        Statistics.fwhm_and_H : the estimator, with its full documentation.
+        ReciprocalSpace : computes and stores ``self.Sq_averaged``.
+
+        Examples
+        --------
+        >>> fwhm, H = points.Hyperuniformity_data()
+        >>> fwhm, H, A, alpha = points.Hyperuniformity_data(hud_class=True,
+        ...                                                 fit_param=True)
         """
-        #TODO: fwhm=False together with hud_class=True raises an IndexError at Hdata[3].
         #if not hasattr(self, 'Sq_averaged'):
-        q_ind_max = kwargs.get('q_ind_max',4)
+        q_ind_max = kwargs.get('q_ind_max',None)
         smooth = kwargs.get('smooth',False)
         smooth_window = kwargs.get('smooth_window',5)
         peak_factor = kwargs.get('peak_factor',0.5)
         fit_param = kwargs.get('fit_param',False)
-
+        q_fit_max = kwargs.get('q_fit_max',None)
+        q_fit_frac = kwargs.get('q_fit_frac',0.45)
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
         Sq, _ = self.ReciprocalSpace(kmax,dkx)
         Hdata = stats.fwhm_and_H(self.Sq_averaged,hud_class=hud_class,smooth=smooth,
                                  smooth_window=smooth_window,peak_factor=peak_factor,
-                                 pad=pad,roi=roi,fwhm=fwhm,q_ind_max=q_ind_max,fit_param=fit_param)
+                                 pad=pad,roi=roi,fwhm=fwhm,q_ind_max=q_ind_max,fit_param=fit_param, q_fit_max=q_fit_max,q_fit_frac=q_fit_frac)
         if (fwhm==True):
             print ('Spectral Width of the structural peak={p}'.format(p=Hdata[0]))
             print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[1]))
         else:
-            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata))
+            print ('Hyperuniformity of the structure = {h}'.format(h=Hdata[0] if hud_class==True else Hdata))
         if (hud_class==True):
-            print ('HUD class with alpha={a}'.format(a=Hdata[3]))
+            print ('HUD class with alpha={a}'.format(a=Hdata[-1]))
         return Hdata
     
     def translational_order_metric(self,kmax=80,q_threshold=None,dkx=None,pad=0,**kwargs):
@@ -311,7 +391,17 @@ class PointDistribution:
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
         Sq, _ = self.ReciprocalSpace(kmax,dkx)
         q_threshold = np.nanmax(self.Sq_averaged[:,0]) if q_threshold is None else q_threshold
-        tau = stats.tau(self.Sq_averaged,spectrum_type='sq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor, rho = self.particledensity)
+        #weights = np.ones(self.totalparticles)[:,None] if self.weights is None else np.array(self.weights)[:,None]
+        if self.weights is None:  
+            weights_re = np.ones((self.totalparticles, 1), dtype=np.float32)  
+            weights_im = np.zeros((self.totalparticles, 1), dtype=np.float32)
+        else:
+            _w  = np.asarray(self.weights) 
+            weights_re = np.real(_w).astype(np.float32)[:, None]  
+            weights_im = np.imag(_w).astype(np.float32)[:, None] 
+        weights_term = float(np.mean(weights_re**2 + weights_im**2))
+        #weights_term = np.mean(weights**2)
+        tau = stats.tau(self.Sq_averaged,spectrum_type='sq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor, rho = self.particledensity,weights_term = weights_term)
         return tau
     
     def Dmean_from_q(self,factor=2/np.sqrt(3),kmax=100):
@@ -487,42 +577,6 @@ class PointDistribution:
         print ('Morphology object created')
         return Mor
     
-    #Delete this after checking Optimization.py. Now implemented in Statistics.py        
-    def angular_average(self,XYS,dkx):
-        """
-        Parameters
-        ----------
-        X : ...
-        Y : ...
-        S : ...
-
-        Returns
-        -------
-        angular average of structure factor, excluding kx,ky=0 components.
-        """
-        
-        X0=XYS[0]
-        Y0=XYS[1]
-        S0=XYS[2]
-        
-        nkx=X0.shape[0] #same shape as the x-axis of the 2D plot
-        
-        k1d=np.sqrt(np.square(X0)+np.square(Y0)).flatten()
-        S1d=S0.flatten()
-        S_k=np.zeros((len(k1d),2))
-        S_k[:,0]=k1d
-        S_k[:,1]=S1d
-
-        k1dbins=np.arange(dkx,(nkx+0.5)*dkx,dkx) #1D bins
-        S_ks,S_kk,binindex=binned_statistic(S_k[:,0],S_k[:,1],statistic="mean",bins=k1dbins)
-        S_kk,S_kktmp,binindextmp=binned_statistic(S_k[:,0],S_k[:,0],statistic="mean",bins=k1dbins)
-        
-        S_k=np.zeros((len(k1dbins)-2,2))
-        S_k[:,0]=S_kk[:-1]
-        S_k[:,1]=S_ks[:-1]
-
-        return S_k
-    
     def tessellate(self, copies=1, cell_size=None, return_dist=False):
         """
         Tessellate M copies of N particles in 2D/3D. Useful for periodic boundaries. Similar to tesselate in PhaseDistribution.
@@ -622,7 +676,7 @@ class PointDistribution:
 
     def Sk_jax_custom(self,kmax,custom_pos=None,dkx=None,dky=None,dkz=None,k_vecs=None,batch_size_fac=30):
         r"""
-        Compute the Structure Factor of the point-distribution in 2D or 3D using Hermitian Symmetry. Also CUDA enabled for 3D point-distributions. 
+        Compute the weighted/un-weighted structure Factor of the point-distribution in 2D or 3D using Hermitian Symmetry. Also CUDA enabled for 3D point-distributions. 
         For optimizations, use gradients of this function.
 
         Parameters
@@ -658,6 +712,15 @@ class PointDistribution:
             ``n_kx`` is the number of values with ``kx >= 0``. ``n_ky`` and ``n_kz`` are the numbers of all ``ky`` and ``kz`` values.
         """
         custom_pos = custom_pos if custom_pos is not None else self.positions
+        #weights = jnp.ones(custom_pos.shape[0])[:,None] if self.weights is None else jnp.array(self.weights)[:,None]
+        if self.weights is None:                                                  
+            weights_re = jnp.ones((custom_pos.shape[0], 1), dtype=jnp.float32)          
+            weights_im = jnp.zeros((custom_pos.shape[0], 1), dtype=jnp.float32) 
+        else:   
+            _w  = jnp.asarray(self.weights)
+            weights_re = jnp.real(_w).astype(jnp.float32)[:, None] 
+            weights_im = jnp.imag(_w).astype(jnp.float32)[:, None] 
+        self._complex_w = bool(jnp.any(jnp.abs(weights_im) > 0))
         #TODO: if one would only pass dkx - dky and dkz will be None - function will fail.
         if dkx is None:
             dkx = 2 * jnp.pi / self.BoxSize[0]
@@ -672,6 +735,10 @@ class PointDistribution:
         nkz = int(round(self.is_3D*kmax / dkz))#,dtype=jnp.int32)
 
         kx1d = jnp.arange(0, (nkx + 0.5) * dkx, dkx, dtype=jnp.float32)
+        if self._complex_w:  
+            kx1d_2 = jnp.arange(-nkx * dkx, -dkx + 0.5 * dkx, dkx,  
+                                dtype=jnp.float32) 
+            kx1d = jnp.concatenate([kx1d_2, kx1d], axis=0)
         #kx1d_2 = np.arange(-nkx * dkx, -dkx + 0.5 * dkx, dkx, dtype=np.float32)
         #kx1d = np.concatenate([kx1d_2, kx1d_1], axis=0)
         ky1d = jnp.arange(0, (nky + 0.5) * dky, dky, dtype=jnp.float32)
@@ -705,14 +772,15 @@ class PointDistribution:
             KZ_chunk = KZ[i:i+batch_size]
             # Compute arg = x*KX + y*KY + z*KZ
             arg_chunk = jnp.outer(x, KX_chunk) + jnp.outer(y, KY_chunk) + jnp.outer(z, KZ_chunk)
-            cosi = jnp.sum(jnp.cos(arg_chunk), axis=0)
-            sinu = jnp.sum(jnp.sin(arg_chunk), axis=0)
+            cosi = jnp.sum(weights_re*jnp.cos(arg_chunk) - weights_im * jnp.sin(arg_chunk), axis=0)
+            sinu = jnp.sum(weights_re*jnp.sin(arg_chunk) + weights_im * jnp.cos(arg_chunk), axis=0)
             Sk_chunk = (cosi**2 + sinu**2) / custom_pos.shape[0] #self.totalparticles
             Sk_chunks.append(Sk_chunk)
         Sk_flat = jnp.concatenate(Sk_chunks)
         S = Sk_flat.reshape(data[0].shape)
         Sdata = jnp.concatenate((data, S[None,:,:]), axis=0)
-        Sdata = self.Hermitiansymmetry(Sdata)
+        if not self._complex_w:
+            Sdata = self.Hermitiansymmetry(Sdata)
         #print (Sdata.devices())
         return Sdata
     
@@ -813,10 +881,14 @@ class PointDistribution:
         print (Ndata.devices())
         return Ndata
 
-    def Pair_correlation(self,custom_pos=None, r_max=None, dr=None,custom_bins=None):
+    def Pair_correlation(self,custom_pos=None, r_max=None, dr=None,custom_bins=None, is_periodic=False):
         r"""
-        Two-point correlation function :math:`G_2(\vec{r})` for the point-distribution in 2D/3D. Uses an Nd-histogram of all pair difference vectors and is hence non-differentiable. 
+        Two-point correlation function :math:`G_2(\vec{r})` for the weighted/un-weighted point-distribution in 2D/3D. Uses an Nd-histogram of all pair difference vectors and is hence non-differentiable. 
         For differentiability, either use Kernel-Density-Estimation or the StructureFactor (FFT) implementation.
+
+        Normalized against the ideal-gas expectation, so an uncorrelated point set gives
+        :math:`G_2 = 1` at every separation. Note that ``pair_corr_Sq_jax`` returns
+        :math:`h(r) = G_2(r) - 1` instead, which tends to 0.
 
         Parameters
         ----------
@@ -828,45 +900,78 @@ class PointDistribution:
             from about ``-r_max/2`` to ``r_max/2`` along each axis.
 
         dr : float, default: ``r_max / 100``
-            Width of the default bins. Also used to normalize :math:`G_2`.
+            Width of the default bins. Bins are anchored so that one is centred exactly on
+            :math:`\vec{r} = 0` for any ``dr``.
 
         custom_bins : numpy.ndarray, optional
             1D array of shape ``(n_bins + 1,)`` with bin edges, used for every axis. If None, edges are generated from ``r_max`` and ``dr``.
-            The normalization still uses ``dr``, so ``dr`` should match the bin width.
+            Bin volumes are taken from the edges themselves, so non-uniform binning normalizes correctly and ``dr`` need not match.
+
+        is_periodic : bool, default: ``False``
+            Whether the point set lives on a periodic box. Selects the finite-size correction.
+
+            - ``True``: difference vectors are wrapped by the minimum-image convention. Exact for a periodic structure.
+            - ``False``: the histogram is divided by the fraction of the box available at each
+              separation, :math:`\prod_d (1 - |r_d| / L_d)`. Cells where that fraction drops below
+              ``1e-3`` are returned as NaN rather than amplified by a near-zero divisor.
+
+            Applying the wrong one is worse than applying neither, so match it to how the structure was generated.
 
         Returns
         -------
         G2data : jax.Array
             Array of shape ``(3, n_bins, n_bins)`` in 2D or ``(4, n_bins, n_bins, n_bins)`` in 3D.
-            ``G2data[:-1]`` are the grids of the difference vector components (left bin edges) and
+            ``G2data[:-1]`` are the grids of the difference vector components (bin centres) and
             ``G2data[-1]`` is :math:`G_2`. ``n_bins`` is the number of bin edges minus one.
+
         """
-        #TODO: G2data[0] and G2data[1] are swapped relative to G2data[-1] (meshgrid without indexing='ij').
-        #TODO: with the default bins the central cell is twice as wide (-dr to +dr) and the range is asymmetric (r_max=4, dr=0.25: -2.25 to 2.00).
         if r_max is None:
             r_max = 6 * self.dmean
         if dr is None:
             dr = r_max / 100  
 
         custom_pos = custom_pos if custom_pos is not None else self.positions
+        npts = custom_pos.shape[0]
+        if self.weights is None:                                                  
+            pair_weights = None
+            mean_sq = 1
+            
+        else:   
+            _w  = jnp.asarray(self.weights)
+            pair_weights = jnp.real(jnp.conj(_w[:, None]) * _w[None, :]).reshape(-1) #!Assumes isotropy!
+            mean_sq = float(jnp.abs(jnp.mean(_w)) ** 2)
+            if mean_sq <= 0:
+                mean_sq = 1.0
 
         # Calculate histogram bin edges for pair distances
-        bins2 = jnp.arange(dr, r_max / 2 + dr, dr)
-        _bins2 = jnp.arange(-r_max / 2 - dr, 0, dr)
-        bins2 = jnp.concatenate([_bins2, bins2])
+        nb = max(int(round(r_max / (2*dr))), 1)
+        bins2 = (jnp.arange(-nb,nb+2)-0.5)*dr 
 
         # Calculate pairwise differences
         delta = custom_pos[:, jnp.newaxis, :] - custom_pos[jnp.newaxis, :, :]
         delta = delta.reshape(-1, custom_pos.shape[1])
-        
+        dvec = delta[:,:self.ndim]
+        box = jnp.asarray(self.BoxSize[:self.ndim],dtype=float)
+        if is_periodic:
+            dvec = dvec - box * jnp.round(dvec/box)
+        self_pair = jnp.eye(npts,dtype=bool).reshape(-1)
+        pair_weights = jnp.where(self_pair,0.0, 1.0 if pair_weights is None else pair_weights)
         _bins = custom_bins if custom_bins is not None else bins2
         #Vol = ((jnp.max(_bins) - jnp.min(_bins))/2)**2
-        Data = jnp.histogramdd(delta[:, :self.ndim], bins=[_bins]*self.ndim)
-        axes = [e[:-1] for e in Data[1]]
+        Data = jnp.histogramdd(dvec, bins=[_bins]*self.ndim, weights=pair_weights)
+        axes = [(e[:-1] + e[1:]) / 2 for e in Data[1]]
         # Calculate two-point correlation function grid
-        Grid = jnp.array(jnp.meshgrid(*axes))
-        denom = self.totalparticles*self.particledensity * jnp.power(dr,self.ndim)
-        G2data = jnp.concatenate((Grid,Data[0][None,:,:]/denom ), axis=0) 
+        Grid = jnp.array(jnp.meshgrid(*axes,indexing='ij'))
+        cell_vol = jnp.diff(Data[1][0])
+        for e in Data[1][1:]:
+            cell_vol = cell_vol[..., None] * jnp.diff(e)
+        denom = self.totalparticles*self.particledensity * cell_vol
+        if is_periodic:
+            avail = 1.0
+        else:
+            avail = jnp.prod(jnp.clip(1.0 - jnp.abs(Grid) / box.reshape([-1] + [1] * self.ndim),0.0, None), axis=0)
+            avail = jnp.where(avail > 1e-3, avail, jnp.nan)
+        G2data = jnp.concatenate((Grid, (Data[0] / denom / avail/mean_sq)[None, ...]), axis=0)
         return G2data
 
     def pair_corr_Sq_jax(self,Sq=None,kmax=None):
@@ -889,23 +994,73 @@ class PointDistribution:
         G2data : jax.Array
             Array of the same shape as ``Sq``. Pair correlation in 2D/3D using structure factor.
         """
-        #TODO: rework function - what Sq should be used? Right now Sq is expected to be passed but is optional - pre computed isnt used. kmax will be overwritten by jnp.max(Sq[0]).
-        #TODO: Update docstring after fixing
-
-        #Sq = self.Sk_jax_custom(kmax=kmax)
-        #Sq = self.Sk_jax_custom(kmax=kmax) if jnp.logical_and(kmax is not None,Sq is None) else Sq
-        #Sq = jnp.where(Sq is None, self.Sk_jax_custom(kmax=kmax), Sq)
-        
-        #if not hasattr(self, 'Sq'):
-        #    S = self.Sk_jax_custom()
+        if Sq is None:
+            Sq = self.Sk_jax_custom(kmax=kmax)
+        Sq = jnp.asarray(Sq)
+        shape = Sq[-1].shape
+        r_axes, cell = [], 1.0
+        for d in range(self.ndim):
+            nd = shape[d]
+            dq = (jnp.max(Sq[d]) - jnp.min(Sq[d])) / (nd - 1)
+            dr = 2*jnp.pi/(nd*dq)
+            r_axes.append((jnp.arange(nd) - nd//2) * dr)
+            cell *= dr
         kmax=jnp.max(Sq[0])
-        Gr = jnp.abs(jnp.fft.fftshift(jnp.fft.ifftn(Sq[-1] - 1)))
+        hr = jnp.real(jnp.fft.fftshift(jnp.fft.ifftn(jnp.fft.ifftshift(Sq[-1] - 1.0))))
+        hr = hr / (self.particledensity * cell)
         # Generate x and y spatial grids
-        Shape = Sq[0].shape
-        Grid = jnp.array(jnp.meshgrid(*[jnp.linspace(-self.BoxSize[0]/2,self.BoxSize[0]/2,Shape[0])]*self.ndim))
-        G2data = jnp.concatenate((Grid,Gr[None,:,:]*kmax ), axis=0) 
+        Grid = jnp.array(jnp.meshgrid(*r_axes, indexing='ij'))
+        G2data = jnp.concatenate((Grid,(1+hr)[None,...] ), axis=0) 
         return G2data
+    
+    def compute_principal_ACF(self, G2data=None, width=2, **kwargs):
+        r"""
+        Cuts of :math:`G_2(\vec{r})` along the principal axes, as the point-distribution counterpart of ``PhaseDistribution.compute_principal_ACF``.
+        Unlike the phase version, the axis coordinates are read directly from ``G2data`` rather than rebuilt from a pixel index and ``self.resolution``.
 
+        Parameters
+        ----------
+        G2data : jax.Array, optional
+            Pre-computed correlation map of shape ``(ndim + 1, n_bins, ...)``, as returned
+            by ``Pair_correlation`` or ``pair_corr_Sq_jax``. If None, ``Pair_correlation`` is called and ``**kwargs`` are forwarded to it.
+
+        width : int, default: ``2``
+            Half-thickness, in bins, of the slab averaged transverse to each cut.
+
+        **kwargs
+            Forwarded to ``Pair_correlation`` when ``G2data`` is None, e.g. ``r_max``, ``dr``, ``is_periodic``.
+
+        Returns
+        -------
+        ACFdata : numpy.ndarray
+
+        """
+        if G2data is None:
+            G2data = self.Pair_correlation(**kwargs)
+        G2data = np.asarray(G2data)
+        G2 = G2data[-1]
+        coords, centre = [], []
+        for d in range(self.ndim):
+            sl = [0]*self.ndim
+            sl[d] = slice(None)
+            c = G2data[d][tuple(sl)]
+            coords.append(c)
+            centre.append(int(np.argmin(np.abs(c))))
+
+        out = []
+        for d in range(self.ndim):
+            sl = []
+            for e in range(self.ndim):
+                if e == d:
+                    sl.append(slice(centre[e], None))
+                else:
+                    sl.append(slice(max(centre[e]-width, 0), centre[e]+width+1))
+            block = G2[tuple(sl)]
+            c_d = np.nanmean(block, axis=tuple(i for i in range(self.ndim) if i != d))
+            h_d = coords[d][centre[d]:] - coords[d][centre[d]]
+            out.append(np.c_[h_d, c_d])
+        return np.asarray(out)
+    
     def overlap(self,D0,custom_pos=None):
         r"""
         Checks for overlapping particles in 2D/3D. 

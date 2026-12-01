@@ -63,7 +63,7 @@ class Visualize:
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
         
-    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=20,cmap='cividis'):
+    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=10,cmap='cividis',**kwargs):
         """
         Plots two-point statistics of the dataset. 
         If PointDistribution, plots the two-point correlation function g_2(r). If PhaseDistribution, plots the auto-covariance ACF(r).
@@ -76,8 +76,10 @@ class Visualize:
         if (Rmax is None):
             Rmax = self.distribution.Lx/4
         if isinstance(self.distribution, PointDistribution):
+            custom_bins = kwargs.get('custom_bins',None)
+            is_periodic = kwargs.get('is_periodic',False)
             #return self._plot_structurefactor(ax,kmax,vmax,cmap)
-            return self._plot_g2r([ax1,ax2],dr,Rmax,vmax,cmap)
+            return self._plot_g2r([ax1,ax2],dr,Rmax,is_periodic,custom_bins,vmax,cmap)
         elif isinstance(self.distribution, PhaseDistribution):
             #return self._plot_spectraldensity(ax,kmax,vmax,cmap)
             return self._plot_ACF([ax1,ax2],dr,Rmax,vmax,cmap)
@@ -106,14 +108,15 @@ class Visualize:
             cax = ax.imshow(self.distribution.image.T/np.max(self.distribution.image), origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Ly],cmap = cmap,interpolation=interpolation)
         else:
-            print ('3D Data. Plotting for y={y0} slice'.format(y0=self.distribution.Ly//2))
-            cax = ax.imshow(self.distribution.image[:,self.distribution.BoxSize[1]//2,:].T/np.max(self.distribution.image),
+            print ('3D Data. Plotting for z={z0} slice'.format(z0=self.distribution.Lz//2))
+            cax = ax.imshow(self.distribution.image[:,:,self.distribution.BoxSize[2]//2].T/np.max(self.distribution.image),
                             aspect='auto', origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Lz], cmap=cmap,interpolation=interpolation)
         ax.figure.colorbar(cax,ax=ax)
         ax.set_title('Phase Distribution')
         ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
-        ax.set_ylabel('Z ($\\mathrm{\\mu}$m)',fontsize=15)
+        ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
+        ax.figure.tight_layout()
         return ax
     
     def _plot_spectraldensity(self,ax,kmax,
@@ -169,16 +172,16 @@ class Visualize:
         ax[1].set_ylabel('$\\tilde{S}(|\\mathbf{q}|)$',fontsize=14)
         return ax
     
-    def _plot_g2r(self,ax, dr, Rmax,vmax,cmap):
+    def _plot_g2r(self,ax, dr, Rmax, is_periodic, custom_bins,vmax,cmap): 
         #if not hasattr(self.distribution, 'Sq_averaged'):
-        G2r = self.distribution.RealSpaceCorrelations(dr=dr)
+        G2r = self.distribution.RealSpaceCorrelations(dr=dr,r_max=Rmax, custom_bins=custom_bins,is_periodic=is_periodic)
         cax = ax[0].pcolormesh(self.distribution.G2r[0],self.distribution.G2r[1],self.distribution.G2r[2],vmax=vmax,cmap=cmap)
         ax[0].figure.colorbar(cax,ax=ax[0])
         ax[0].set_title('Pair correlation $G_{2}(\\mathbf{r})$')
         ax[0].set_xlabel('$x_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_ylabel('$y_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
-        ax[0].set_xlim(-Rmax,Rmax)
-        ax[0].set_ylim(-Rmax,Rmax)
+        ax[0].set_xlim(-Rmax/2,Rmax/2)
+        ax[0].set_ylim(-Rmax/2,Rmax/2)
 
         ax[1].plot(self.distribution.G2r_averaged[:,0],self.distribution.G2r_averaged[:,1])
         ax[1].set_xlim(0,Rmax)
@@ -206,18 +209,18 @@ class Visualize:
         ax[0].set_ylim(-Rmax,Rmax)
         ACF_averaged = stats.angular_average(self.distribution.ACF,dr)
         ax[1].plot(ACF_averaged[:,0],ACF_averaged[:,1])
-        ax[1].set_xlim(0,Rmax)
+        ax[1].set_xlim(0,Rmax/np.sqrt(2))
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('ACF $(|\\mathbf{r}|)$',fontsize=14)
         return ax#self.fig, self.ax
     
-    def plot_principal_ACF(self,ax=None,fontsize=13):
+    def plot_principal_ACF(self,ax=None,fontsize=13,**kwargs):
         """
         Plots the principal auto-correlation function values (along each perpendicular axes). 
         """
         if ax is None:
             fig, ax = plt.subplots(figsize=(7, 6))
-        ACF = self.distribution.compute_principal_ACF()
+        ACF = self.distribution.compute_principal_ACF(**kwargs)
         for i in range(ACF.shape[0]):
             ax.plot(ACF[i][:,0],ACF[i][:,1],label='$C_{i}$'.format(i=i))
         ax.set_xlabel('R ($\\mathrm{\\mu}$m)',fontsize=fontsize)
@@ -332,7 +335,7 @@ class Visualize:
         return ax
 
 
-    def plot_structure_metric(self, s=6, plot_data = None, smax=6, orientations=False,ax=None, cmap='turbo', edge_kwargs=None, skipind=2,**kwargs):
+    def plot_structure_metric(self, s=6, plot_data = None, smax=6, orientations=False,ax=None, cmap='turbo', edge_kwargs=None, skipind=2,skipindices=[],**kwargs):
         """
         Plots the kth structure metric for each detected polygon from :class:`~tostada.Statistics.Morphology`. These can be obtained using :meth:`structure_metrics() <tostada.Statistics.Morphology.structure_metrics>`. 
         
@@ -380,14 +383,16 @@ class Visualize:
         vmax = kwargs.get('vmax',1) if plot_data is None else kwargs.get('vmax',np.max(plot_data))
         norm = plt.Normalize(vmin=vmin, vmax=vmax)
 
-        colormap = plt.get_cmap(cmap)
-        sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+        colormap = plt.get_cmap(cmap,kwargs.get('n_colors',20))
+        sm = plt.cm.ScalarMappable(cmap=colormap, norm=norm)
         sm.set_array([])
-        for poly_coords, val in zip(mor.polygons[skipind:], values[skipind:]):
+        for i,(poly_coords, val) in enumerate(zip(mor.polygons[skipind:], values[skipind:])):
             patch = Patch.Polygon(poly_coords.reshape(-1,2), closed=True,
                                 facecolor=colormap(norm(val)),
                                 **edge_kwargs
                                 )
+            if (i in skipindices):
+                continue
             im = ax.add_patch(patch)
 
         ax.autoscale()

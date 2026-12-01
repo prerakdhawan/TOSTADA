@@ -7,6 +7,9 @@ from scipy.ndimage import distance_transform_edt,zoom
 from scipy.optimize import curve_fit
 import matplotlib.pyplot as plt
 import scipy.special as sps
+from scipy.signal import find_peaks, medfilt
+from scipy.ndimage import label
+import warnings
 
 def angular_average(data,dkx):
     """
@@ -41,29 +44,84 @@ def angular_average(data,dkx):
     data_avg[:,1]=S_ks[:-1]
     return data_avg
     
-def fwhm_and_H(array,hud_class = False,pad=2,roi=20,q_ind_max = 4,fwhm=True, smooth = False, smooth_window = 5, peak_factor=0.5, fit_param=False):
+def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
+               smooth=False, smooth_window=5, peak_factor=0.5, fit_param=False,
+               q_fit_max=None, q_fit_frac=0.45, peak_prominence=0.10, median_window=5):
     """
-    Computes Full-width at Half Maximum (FWHM) and Hyperuniformity index H of the reciprocal data from a 1D SpectralDensity. Useful only for HuD type process.
-    H is simply the smallest X(q) / largest X(q) and describes how strongly the structure is hyperuniform. 
-    FWHM describes the "ordered-ness" of the structure. Smaller value = More periodic/amorphous. Extracted from the structural peak. 
-
+    Full-width at half-maximum (FWHM) and hyperuniformity index H of a 1D spectral density or structure factor. Intended for hyperuniform disordered (HuD) processes. 
+    The input is the radially averaged reciprocal-space data, typically produced by ``angular_average()``.
+ 
+    The small-``q`` data are fitted to ``X(q) = S0 + A q**alpha``, and the hyperuniformity index is the dimensionless ratio ``H = S0 / X(q_peak)``,
+    where ``S0`` is the fitted residual level at zero wavevector and ``X(q_peak)`` is the height of the first dominant structural peak. Smaller H means long-wavelength density fluctuations are more strongly suppressed.
+ 
+    Because ``X`` is a power spectrum, ``X(0)`` cannot be negative. The fit leaves ``S0`` free in sign so that it converges to a well-defined optimum,
+    and the physical constraint is then applied to the result: if the fit returns ``S0 <= 0``, the sample's ``X(0)`` lies below what this measurement can resolve and H is reported as exactly 0. 
+ 
+    The exponent ``alpha`` of the same fit classifies the hyperuniformity: greater than 1 is class I, equal to 1 class II, between 0 and 1 class III.
+    Because H and ``alpha`` come from a single fit they are always mutually consistent. Anti-hyperuniform samples (``alpha`` below 0) cannot be
+    identified by this model, since ``q**alpha`` becomes degenerate with ``S0`` as alpha approaches 0.
+ 
+    By default the small-``q`` fit window is chosen automatically as ``q < q_fit_frac * q_peak``, so it scales with the structure itself and is
+    independent of the FFT grid. This is what keeps H and ``alpha`` reliable without per-dataset tuning: the window always covers the small-``q``
+    regime and always stops before the data start climbing toward the peak.
+ 
+    The FWHM is the width of the first dominant peak at half its height and measures how ordered the structure is: a narrower peak means longer-ranged
+    positional correlations. It carries units of ``q``, so when comparing structures with different characteristic length scales use the dimensionless ratio ``fwhm / q_peak``.
+ 
     Parameters
     ----------
-    array : 2xN array
-        1D spectral density. Could be passed from angular_average() or separately. 
-    
-    pad : int
-        M pixels to be ignored from q=0. Default : 2
-    
-    roi : int
-        M pixels around the central peak that need to be considered for FWHM evaluation.
-
+    array : (N, 2) ndarray
+        Spectral density or structure factor. Column 0 is ``q``, column 1 is ``X(q)`` or ``S(q)``.
+    hud_class : bool, optional
+        If True, additionally return ``A`` and ``alpha`` from the small-``q``
+        fit alongside H. No extra fitting is performed. Default is False.
+    pad : int, optional
+        Number of leading q bins to skip, i.e. the points closest to ``q = 0``, where the angular average is least reliable. Forced to at least 1,
+        since ``q = 0`` cannot enter a power-law fit. Default is 1.
+    roi : int, optional
+        Half-width, in samples, of the window around the peak searched for the half-maximum crossings. Default is 20.
+    q_ind_max : int or None, optional
+        Index of the small-``q`` fit window, so the fit uses``array[pad:q_ind_max]``. 
+        Overrides ``q_fit_frac``. An index window is tied to the FFT grid, so the same sample at a different image size gives a different window; 
+        prefer the default automatic window or ``q_fit_max``. Default is None.
+    fwhm : bool, optional
+        If True, prepend the FWHM to the returned array. Default is True.
+    smooth : bool, optional
+        Apply a moving-average filter to the small-``q`` data before fitting. Affects the fit only, not the peak search or the FWHM. Default is False.
+    smooth_window : int, optional
+        Width of the moving-average filter in samples. Default is 5.
+    peak_factor : float, optional
+        Fraction of the peak height defining the width level. ``0.5`` gives the FWHM; ``1 / e**2`` gives the ``1/e**2`` width. Default is 0.5.
+    fit_param : bool, optional
+        Print the fitted parameters, H and its resolution. Default is False.
+    q_fit_max : float or None, optional
+        Upper limit of the small-``q`` fit window in physical ``q`` units. Overrides both ``q_ind_max`` and ``q_fit_frac``. Default is None.
+    q_fit_frac : float, optional
+        Automatic fit window, as a fraction of ``q_peak``. Used when neither ``q_fit_max`` nor ``q_ind_max`` is given. 
+        Values near 0.45 are the sweet spot: wider windows reach into the rise toward the peak and bias ``alpha`` upward, narrower ones leave too few points and let noise drive ``S0`` negative. Default is 0.45.
+    peak_prominence : float, optional
+        Minimum prominence of the structural peak, as a fraction of the data range, used to locate the first dominant peak. Default is 0.10.
+    median_window : int, optional
+        Kernel of the median filter applied to a working copy of ``X`` for peak location only. Makes the peak search immune to isolated noisy bins at
+        high ``q``, which are common in angular averages where few pixels contribute. Must be odd. Default is 5.
+ 
     Returns
     -------
-    fwhm : float
-        Spectral width 
-    H : float
-        Hyperuniformity index
+    ndarray or float
+        The contents depend on ``fwhm`` and ``hud_class``:
+ 
+        - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
+        - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
+        - ``fwhm=False, hud_class=False`` : ``H``, as a float
+        - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+ 
+        ``fwhm`` is NaN only if the peak sample itself does not reach the
+        half-maximum level. H is never negative.
+
+    References
+    ----------
+    .. [1] S. Torquato, "Hyperuniform states of matter", Physics Reports 745, 1-95 (2018), section 11.1.6.
+    .. [2] S. Torquato, "Structural characterization of many-particle systems on approach to hyperuniform states", Phys. Rev. E 103, 052126 (2021).
     """
     def moving_average(y, w):
         if w <= 1:
@@ -71,53 +129,85 @@ def fwhm_and_H(array,hud_class = False,pad=2,roi=20,q_ind_max = 4,fwhm=True, smo
         kernel = np.ones(w, dtype=float) / float(w)
         ys = np.convolve(y, kernel, mode="same")
         return ys
-    
-    def powerlaw(q, A, alpha):
-        return A * q**alpha
-
-    def linearlaw(q,A,c):
-            return A*q + c
-    
-    array = array[(np.isnan(array)==False)[:,0]]
-    pad = pad # M pixels away from zeroth peak 
-    q = array[pad:q_ind_max,0]
-    y = array[pad:q_ind_max,1]
+ 
+    def hu_model(q, A, S0, alpha):
+        return S0 + A * q**alpha
+ 
+    array = array[np.isfinite(array[:, :2]).all(axis=1)]
+    pad = max(int(pad), 1)
+    if len(array) - pad < 4:
+        raise ValueError("Not enough finite points after `pad`.")
+ 
+    prof = medfilt(array[:, 1], kernel_size=median_window)
+    seg = prof[pad:]
+    span = float(np.max(seg) - np.min(seg))
+    cand, _ = find_peaks(seg, prominence=(peak_prominence*span if span > 0 else None))
+    peak_ind = (int(cand[0]) + pad) if len(cand) else (int(np.argmax(seg)) + pad)
+    q_peak = float(array[peak_ind, 0])
+    peak_value = float(array[peak_ind, 1])
+ 
+    # --------------- small-q fit window ---------------------------------
+    if q_fit_max is not None:
+        hi_fit = int(np.searchsorted(array[:, 0], q_fit_max, side="right"))
+    elif q_ind_max is not None:
+        hi_fit = int(q_ind_max)
+    else:
+        hi_fit = int(np.searchsorted(array[:, 0], q_fit_frac*q_peak, side="right"))
+    q = array[pad:hi_fit, 0]
+    y = array[pad:hi_fit, 1]
+    if len(q) < 3:
+        raise ValueError(
+            "The small-q fit needs at least 3 points (got {k}); the model "
+            "X(q) = S0 + A q**alpha has three parameters. Lower `pad`, raise "
+            "`q_fit_frac`, or set `q_fit_max` / `q_ind_max` explicitly."
+            .format(k=len(q)))
     y_peak = moving_average(y, smooth_window) if smooth else y.copy()
-    popt, _ = curve_fit(
-                        linearlaw, 
+ 
+    A0 = max(abs(y_peak[-1]) / q[-1]**2, 1e-12)
+    popt, pcov = curve_fit(
+                        hu_model,
                         q,
                         y_peak,
-                        p0=(1,2),
-                        bounds=([0.0, 0.0], [np.inf, 8.0]),
-                        maxfev=20000,
+                        p0=(A0, 0.0, 2.0),
+                        bounds=([0.0, -np.inf, 0.1], [np.inf, np.inf, 8.0]),
+                        sigma=np.maximum(np.abs(y_peak), 1e-12),
+                        absolute_sigma=False,
+                        maxfev=200000,
                     )
-
-    H = popt[1]/np.max(array[pad:,1])
-    if hud_class==True:
-        popt_class, _ = curve_fit(
-                    powerlaw, 
-                    q,
-                    y_peak,
-                    p0=(1,2),
-                    bounds=([0.0, 0.0], [np.inf, 8.0]),
-                    maxfev=20000)
-        HU_data = np.array([H,popt_class[0],popt_class[1]])
+    with np.errstate(invalid="ignore"):
+        perr = np.sqrt(np.diag(pcov))
+ 
+    H = max(popt[1], 0.0) / peak_value
+    sigma_H = perr[1] / peak_value
+ 
+    if hud_class is True:
+        popt_class = np.array([popt[0], popt[2]])
+        HU_data = np.array([H, popt_class[0], popt_class[1]])
     else:
         HU_data = H
-
-    if (fit_param==True):
-        print ('fit parameters for linear trend = {p}'.format(p=popt))
-        if (hud_class==True):
-            print ('fit parameters for class trend = {p}'.format(p=popt_class))
-    max_value = np.max(array[pad:,1])
-    max_ind = np.where(array==max_value)[0]
-    ratio_max = peak_factor * max_value 
-    indices = np.where(array[max(0,max_ind[0]-roi):max_ind[0]+roi,1] >= ratio_max)[0]
-    #H = array[min_ind,1]/array[max_ind,1] #Xqmin/max_value
-    if (fwhm==True):
-        if len(indices) > 1:
-            fwhm = array[max(0,max_ind[0]-roi):max_ind[0]+roi,0][indices[-1]] - array[max(0,max_ind[0]-roi):max_ind[0]+roi,0][indices[0]]
-        return np.append(fwhm,HU_data)
+    if fit_param is True:
+        print('H = {h:.4e} +/- {s:.4e}{n}'.format(
+            h=H, s=sigma_H,
+            n='   [S0 fitted negative -> X(0) unresolved at this q_min; '
+              'H reported as 0]' if popt[1] < 0 else ''))
+ 
+    fwhm_val = np.nan
+    if fwhm is True:
+        lo = max(pad, peak_ind - int(roi))
+        hi = min(len(array), peak_ind + int(roi) + 1)
+        window_q = array[lo:hi, 0]
+        window_x = array[lo:hi, 1]
+        above = window_x >= peak_factor * peak_value
+        k = peak_ind - lo
+        if above[k]:
+            i = k
+            while i > 0 and above[i-1]:
+                i -= 1
+            j = k
+            while j < len(above) - 1 and above[j+1]:
+                j += 1
+            fwhm_val = window_q[j] - window_q[i]
+        return np.append(fwhm_val, HU_data)
     else:
         return HU_data
 
@@ -156,19 +246,21 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None,pre_factor=1,**kw
     q_max_int = np.argmin(np.abs(array[:,0] - q_max)) if q_max is not None else -1
     q = array[pad:q_max_int,0]
     X = array[pad:q_max_int,1]
+    weights_term = kwargs.get('weights_term', 1.0)
+    f_ref = kwargs.get('f_ref', 1.0)
     if spectrum_type.lower() == "sq":
         rho = kwargs.get('rho',None)
         if rho is None:
             raise ValueError("rho must be provided when spectrum='Sq'.")
-        h_tilde = (X - 1.0) / rho
-        norm_prefactor = 1.0 / ((2.0 * np.pi) ** dim * (1/rho ** (1.0 / dim))**dim )
+        h_tilde = (X - weights_term) / rho
+        norm_prefactor = 1.0 / ((2.0 * np.pi) ** dim * (1/rho ** (1.0 / dim))**dim *f_ref**4 )
     elif spectrum_type.lower() == "xq":
         h_tilde = X
         norm_prefactor = 1.0
     omega_d = 2.0 * np.pi ** (dim / 2.0) / sps.gamma(dim / 2.0)
     integrand = (np.abs(h_tilde) ** 2) * (q ** (dim - 1))
     radial_integral = np.trapezoid(integrand, q)
-    q_integral = radial_integral / omega_d
+    q_integral = radial_integral * omega_d
     tau = pre_factor * norm_prefactor * q_integral
     return tau
     
@@ -199,52 +291,114 @@ def dmean_from_qpeak(array,factor=np.sqrt(3)/2):
     dmean = factor * (2*np.pi/q_peak)
     return dmean
 
-def SphericalContactDistribution(image,resolution):
-    """
-    Relevant only for PhaseDistribution. Computes Spherical Contact Distribution for a porous media. H(r) : [0,infinity) -> [0,1] 
-    For each r>=0, the value of H(r) is the conditional probability that the minimum distance from a randomly selected point of the pore phase to the solid phase is less or equal than r. 
-    H(r) is computed using an increasing.
+def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_correction=True):
+    r"""
+    Spherical contact distribution :math:`H(r)` of the pore phase of a porous medium. Relevant only for PhaseDistribution.
+
+    For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
+    from a uniformly random point of the pore phase to the solid phase is at most
+    :math:`r`. It increases monotonically from 0 to 1, and its derivative
+    :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+
+    Computed from a single Euclidean distance transform: :math:`H(r)` is the empirical CDF of the pore-to-solid distance. 
 
     Parameters
     ----------
-    image : numpy.Ndarray
-        Image data (2D or 3D).  
-    resolution : float
-        Resolution of the pixel/voxel.
+    image : numpy.ndarray
+        Image data (2D or 3D). The pore phase is ``image == 0``; anything non-zero is solid, so 0/1, boolean and 0/255 images all work.
+
+    resolution : float or sequence of float
+        Physical size of a pixel/voxel. Pass a sequence of length ``image.ndim`` for anisotropic voxels; distances are then measured in physical units along each axis.
+
+    r_max : float, default: largest pore-to-solid distance in the image
+        Largest radius evaluated, in the same units as ``resolution``.
+
+    n_r : int, optional
+        Number of radii sampled between 0 and ``r_max``. If None, radii are spaced by one voxel. 
+        The distance transform is continuous, so :math:`H(r)` can be sampled as finely as wanted at no extra cost.
+
+    edge_correction : bool, default: ``True``
+        Restrict the sample to pore voxels at least ``r_max`` from the image border (minus sampling). 
 
     Returns
     -------
-    r,H(r) : 2xN numpy.Ndarray
-        First column is the radius of the spheres. Second column is the Spherical contact distribution.
+    r, H(r) : numpy.ndarray
+        Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
+
     """
+    image = np.asarray(image)
+    pore = (image == 0)
+    if not pore.any():
+        raise ValueError("No pore phase found: `image == 0` selects nothing.")
 
-    def compute_eroded_fraction(microstructure, max_r):
-        H_r = []
-        epsilon = np.mean(microstructure)
-        pore_phase = (microstructure == 0)  # Binary mask for pores
-        #total_pore_voxels = np.sum(pore_phase)
-        #r_array = np.linspace(0,max_r+1,100)
-        for r in range(0, max_r + 1):
-        #for r in range(r_array)
-            if (image.ndim==2):
-                struct_elem = disk(r)  # Create spherical structuring element. Disk if microstructure is 2D
-            else:
-                struct_elem = ball(r) #if microstructure is 3D
-            eroded_pores = binary_erosion(pore_phase, struct_elem)  # Perform erosion
-            if (r==1):
-                footprint_single = np.array([[True]])
-                eroded_pores = binary_erosion(pore_phase,footprint=footprint_single)
-            eroded_volume_fraction = np.mean(eroded_pores)#np.sum(eroded_pores) / total_pore_voxels  # Normalized erosion volume
-            print ('ball radius={r}. Remaining vol={v}'.format(r=r,v=eroded_volume_fraction))
-            H_r.append(1 - (eroded_volume_fraction / (1 - epsilon)))
-        return np.array(H_r)
-    
-    max_radius = int(np.max(distance_transform_edt(image == 0) ) )  # Maximum meaningful radius
-    H_r_values = compute_eroded_fraction(image, max_radius)
-    R = np.arange(H_r_values.shape[0])*resolution
-    return np.c_[R,H_r_values]
+    samp = np.broadcast_to(np.asarray(resolution, dtype=float), (image.ndim,))
+    dist = distance_transform_edt(pore, sampling=samp)
 
-def rho_analytic(h,param,option=['gaussian','hyperbolic','sinc','exponential','stable','spherical']):
+    if r_max is None:
+        r_max = float(dist[pore].max())
+    step = float(np.min(samp))
+    R = (np.arange(0.0, r_max + step, step) if n_r is None else np.linspace(0.0, r_max, int(n_r)))
+    sel = pore
+    if edge_correction:
+        border = np.full(image.shape, np.inf)
+        for ax in range(image.ndim):
+            n = image.shape[ax]
+            b = np.minimum(np.arange(n), n - 1 - np.arange(n)) * samp[ax]
+            shape = [1]*image.ndim; shape[ax] = n
+            border = np.minimum(border, b.reshape(shape))
+        trial = pore & (border >= r_max)
+        if trial.sum() < 0.01*pore.sum():
+            warnings.warn("edge_correction would discard more than 99% of the pore "
+                          "phase at this r_max; falling back to no correction. "
+                          "Lower r_max or set edge_correction=False.", RuntimeWarning)
+        else:
+            sel = trial
+
+    dv = dist[sel]
+    if r_max is None:
+        R = (np.arange(0.0, dv.max() + step, step) if n_r is None else np.linspace(0.0, dv.max(), int(n_r)))
+    H_r_values = np.array([np.mean(dv <= r) for r in R])
+    return np.c_[R, H_r_values]
+
+def percolation(image, phase=0, connectivity=1):
+    r"""
+    Cluster statistics of one phase describing how many clusters, how much of the phase is in the largest one, and whether that phase spans the domain along each axis.
+ 
+    Parameters
+    ----------
+    image : ndarray
+        Two-phase image (2D or 3D).
+    phase : int, default: ``0``
+        Value identifying the phase to analyse. 0 is the pore phase by convention.
+    connectivity : int, default: ``1``
+        1 for face connectivity (4 neighbours in 2D, 6 in 3D), 2 for face + corners (8 neighbours in 2D, 26 in 3D).
+ 
+    Returns
+    -------
+    dict
+        ``n_clusters``, ``largest_fraction`` (of the phase, not of the image) and ``spans``, a list of one bool per axis.
+    """
+    im = (np.asarray(image) == phase)
+    st = np.zeros((3,)*im.ndim, dtype=bool)
+    st[tuple([1]*im.ndim)] = True
+    for ax in range(im.ndim):
+        idx = [1]*im.ndim
+        for v in (0, 2):
+            idx[ax] = v
+            st[tuple(idx)] = True
+    lab, n = label(im, structure=(st if connectivity == 1 else np.ones((3,)*im.ndim)))
+    if n == 0:
+        return dict(n_clusters=0, largest_fraction=0.0, spans=[False]*im.ndim)
+    sizes = np.bincount(lab.ravel())[1:]
+    spans = []
+    for ax in range(im.ndim):
+        lo = np.take(lab, 0, axis=ax)
+        hi = np.take(lab, -1, axis=ax)
+        spans.append(bool(np.intersect1d(np.unique(lo[lo > 0]), np.unique(hi[hi > 0])).size))
+    return dict(n_clusters=int(n), largest_fraction=float(sizes.max()/im.sum()), spans=spans)
+
+ 
+def rho_analytic(h,param,option=['gaussian','hyperbolic','cosine','sinc','exponential','stable','spherical']):
     """
     Analytic functions for correlation functions. Can be used to generate a gaussian random field which can then be used for a texture or a microstructure.
 

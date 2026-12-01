@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.5 - 2026-12-01
+- Added percolation for 2D/3D phase distributions.
+
+## 0.6.4 - 2026-11-30
+- Added number variance for point distributions and volume fraction variance for phase distributions.
+
+## 0.6.3 - 2026-11-29
+- Fixed SphericalContactDistribution. Gave H(1)=0 always, broke on non-binary images, and crashed in 3D; now exact, ~200x faster, with edge correction.
+
+## 0.6.2 - 2026-11-28
+- Added: is_periodic in Pair_correlation, selecting minimum-image or box-fraction correction for finite-size effects.
+
+## 0.6.1 - 2026-11-28
+- Fixed Hyperuniformity evaluation: now fitted as S0 + A q^alpha (old H values not comparable); peak finding and FWHM width corrected.
+
+## 0.6.0 - 2026-11-27
+- Reworked the phase field solver: semi-implicit time stepping, custom correlation kernels (xpfc) and lengths in microns. Old notebooks need converted constants.
+
+## 0.5.2 - 2026-11-22
+- Building the K-grid only once during optimization initialization.
+
+## 0.5.1 - 2026-11-15
+- Modified expressions for structure factor, pair correlation and their subsequent metrics for complex weights
+
+## 0.5.0 - 2026-11-15
+- Added Phase Optimization module for 2D/3D reciprocal space optimizations.
+
 ## 0.4.1 - 2026-10-06
 - Added translational order metric for point and phase distributions.
 
