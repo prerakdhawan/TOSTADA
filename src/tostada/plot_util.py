@@ -108,14 +108,15 @@ class Visualize:
             cax = ax.imshow(self.distribution.image.T/np.max(self.distribution.image), origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Ly],cmap = cmap,interpolation=interpolation)
         else:
-            print ('3D Data. Plotting for y={y0} slice'.format(y0=self.distribution.Ly//2))
-            cax = ax.imshow(self.distribution.image[:,self.distribution.BoxSize[1]//2,:].T/np.max(self.distribution.image),
+            print ('3D Data. Plotting for z={z0} slice'.format(z0=self.distribution.Lz//2))
+            cax = ax.imshow(self.distribution.image[:,:,self.distribution.BoxSize[2]//2].T/np.max(self.distribution.image),
                             aspect='auto', origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Lz], cmap=cmap,interpolation=interpolation)
         ax.figure.colorbar(cax,ax=ax)
         ax.set_title('Phase Distribution')
         ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
         ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
+        ax.figure.tight_layout()
         return ax
     
     def _plot_spectraldensity(self,ax,kmax,
