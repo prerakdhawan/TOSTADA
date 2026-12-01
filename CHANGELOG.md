@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.5 - 2026-12-01
+- Added percolation for 2D/3D phase distributions.
+
 ## 0.6.4 - 2026-11-30
 - Added number variance for point distributions and volume fraction variance for phase distributions.
 

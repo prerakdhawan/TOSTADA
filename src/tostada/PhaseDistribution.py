@@ -531,7 +531,25 @@ class PhaseDistribution:
         """
         scd = stats.SphericalContactDistribution(self.image,self.resolution,r_max=r_max, n_r=n_r,edge_correction=edge_correction)
         return scd
+
+    def Percolation(self,phase_ind,connectivity=1):
+        r"""
+        Cluster statistics of the given phase describing how many clusters and how much of the given phase is in the largest one, and whether that phase spans the domain along each axis in 2D/3D.
     
+        Parameters
+        ----------
+        phase_ind : int, default: ``0``
+            Value identifying the phase to analyse. 0 is the pore phase by convention.
+        connectivity : int, default: ``1``
+            1 for face connectivity (4 neighbours in 2D, 6 in 3D), 2 for face + corners (8 neighbours in 2D, 26 in 3D).
+    
+        Returns
+        -------
+        dict
+            ``n_clusters``, ``largest_fraction`` (of the phase, not of the image) and ``spans``, a list of one bool per axis.
+        """
+        return stats.percolation(self.image, phase=phase_ind,connectivity=connectivity)
+
     def volume_fraction_variance(self,R_list, phase=1):
         r"""
         Local volume-fraction variance :math:`\sigma^2_\tau(R)` of a two-phase medium. Similar to its point distribution counterpart.

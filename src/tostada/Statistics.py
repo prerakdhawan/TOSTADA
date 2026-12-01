@@ -366,44 +366,39 @@ def percolation(image, phase=0, connectivity=1):
  
     Parameters
     ----------
-    Image : numpy.Ndarray
-        Image data (2D or 3D).  
-    resolution : float
-        Resolution of the pixel/voxel.
-
+    image : ndarray
+        Two-phase image (2D or 3D).
+    phase : int, default: ``0``
+        Value identifying the phase to analyse. 0 is the pore phase by convention.
+    connectivity : int, default: ``1``
+        1 for face connectivity (4 neighbours in 2D, 6 in 3D), 2 for face + corners (8 neighbours in 2D, 26 in 3D).
+ 
     Returns
     -------
-    r,H(r) : 2xN numpy.Ndarray
-        First column is the radius of the spheres. Second column is the Spherical contact distribution.
+    dict
+        ``n_clusters``, ``largest_fraction`` (of the phase, not of the image) and ``spans``, a list of one bool per axis.
     """
+    im = (np.asarray(image) == phase)
+    st = np.zeros((3,)*im.ndim, dtype=bool)
+    st[tuple([1]*im.ndim)] = True
+    for ax in range(im.ndim):
+        idx = [1]*im.ndim
+        for v in (0, 2):
+            idx[ax] = v
+            st[tuple(idx)] = True
+    lab, n = label(im, structure=(st if connectivity == 1 else np.ones((3,)*im.ndim)))
+    if n == 0:
+        return dict(n_clusters=0, largest_fraction=0.0, spans=[False]*im.ndim)
+    sizes = np.bincount(lab.ravel())[1:]
+    spans = []
+    for ax in range(im.ndim):
+        lo = np.take(lab, 0, axis=ax)
+        hi = np.take(lab, -1, axis=ax)
+        spans.append(bool(np.intersect1d(np.unique(lo[lo > 0]), np.unique(hi[hi > 0])).size))
+    return dict(n_clusters=int(n), largest_fraction=float(sizes.max()/im.sum()), spans=spans)
 
-    def compute_eroded_fraction(microstructure, max_r):
-        H_r = []
-        epsilon = np.mean(microstructure)
-        pore_phase = (microstructure == 0)  # Binary mask for pores
-        #total_pore_voxels = np.sum(pore_phase)
-        #r_array = np.linspace(0,max_r+1,100)
-        for r in range(0, max_r + 1):
-        #for r in range(r_array)
-            if (image.ndim==2):
-                struct_elem = disk(r)  # Create spherical structuring element. Disk if microstructure is 2D
-            else:
-                struct_elem = ball(r) #if microstructure is 3D
-            eroded_pores = binary_erosion(pore_phase, struct_elem)  # Perform erosion
-            if (r==1):
-                footprint_single = np.array([[True]])
-                eroded_pores = binary_erosion(pore_phase,footprint=footprint_single)
-            eroded_volume_fraction = np.mean(eroded_pores)#np.sum(eroded_pores) / total_pore_voxels  # Normalized erosion volume
-            print ('ball radius={r}. Remaining vol={v}'.format(r=r,v=eroded_volume_fraction))
-            H_r.append(1 - (eroded_volume_fraction / (1 - epsilon)))
-        return np.array(H_r)
-    
-    max_radius = int(np.max(distance_transform_edt(image == 0) ) )  # Maximum meaningful radius
-    H_r_values = compute_eroded_fraction(image, max_radius)
-    R = np.arange(H_r_values.shape[0])*resolution
-    return np.c_[R,H_r_values]
-
-def rho_analytic(h,param,option=['gaussian','hyperbolic','sinc','exponential','stable','spherical']):
+ 
+def rho_analytic(h,param,option=['gaussian','hyperbolic','cosine','sinc','exponential','stable','spherical']):
     """
     Analytic functions for correlation functions. Can be used to generate a gaussian random field which can then be used for a texture or a microstructure.
 
