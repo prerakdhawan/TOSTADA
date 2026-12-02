@@ -43,10 +43,12 @@ class Pointprocess:
         """
         if seed is not None:
             np.random.seed(seed)
-        coords = np.random.uniform(-1,1,[self.estimated_particles,self.ndim+1]) # since numbers are uncorrelated, the pts can be generated in 3D regardless
+        coords = np.random.uniform(-1,1,[self.estimated_particles,len(self.BoxSize)]) # since numbers are uncorrelated, the pts can be generated in 3D regardless
         coords = coords*np.array(self.BoxSize) # if Lz=0, the z will be forced to 0.
+        L = np.array(self.BoxSize, dtype=float)
+        Lsafe = np.where(L > 0, L, 1.0) 
         if (is_periodic==True):
-            pointconfig = PointDistribution(np.mod(coords,self.BoxSize[0]) - np.array(self.BoxSize)/2,self.diameter,self.BoxSize) 
+            pointconfig = PointDistribution(np.mod(coords,Lsafe) - L/2,self.diameter,self.BoxSize)
         else:
             pointconfig = PointDistribution(coords,self.diameter,self.BoxSize) 
         return pointconfig
