@@ -270,8 +270,6 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ```
 
 ```{eval-rst}
-    .. automethod:: tostada.Statistics.Morphology.morphology
-
     .. automethod:: tostada.Statistics.Morphology.polygon_normals_and_lengths
 
     .. automethod:: tostada.Statistics.Morphology.structure_metrics
@@ -353,30 +351,6 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.plot_lattice
 
     .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.animate
-```
-
-### CahnHilliard
-
-```{eval-rst}
-.. autoclass:: tostada.physics.Cahn_Hilliard.CahnHilliard
-```
-
-#### Solving and visualizing Cahn-Hilliard
-
-```{eval-rst}
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.CH_eqn
-
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.initialize_lattice
-
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.forward_euler
-
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.solve
-
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.plot_evolution
-
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.plot_lattice
-
-    .. automethod:: tostada.physics.Cahn_Hilliard.CahnHilliard.animate
 ```
 
 ### LatticeParticleMethod

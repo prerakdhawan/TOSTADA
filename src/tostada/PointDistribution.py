@@ -275,7 +275,7 @@ class PointDistribution:
         """
         Spectral width (FWHM) and hyperuniformity index H of the point distribution.
 
-        Thin wrapper around ``Statistics.fwhm_and_H``, which holds the full description of the estimator, its model and its limitations. 
+        Thin wrapper around :meth:`~tostada.Statistics.fwhm_and_H`, which holds the full description of the estimator, its model and its limitations. 
         This method recomputes the angularly averaged structure factor on every call, prints a summary, and returns the raw result.
 
         The hyperuniformity index is ``H = S0 / S(q_peak)``, obtained by fitting ``S(q) = S0 + A q**alpha`` to the small-``q`` data, where
@@ -289,21 +289,27 @@ class PointDistribution:
             If True, also return the amplitude ``A`` and exponent ``alpha`` of
             the small-``q`` fit. ``alpha`` classifies the hyperuniformity:
             greater than 1 is class I, equal to 1 class II, between 0 and 1 class III. Default is False.
+
         kmax : float, optional
             Largest wavevector magnitude included in the reciprocal-space calculation. Default is 80.
+
         dkx : float or None, optional
             Wavevector spacing. Defaults to the fundamental mode of the simulation box, ``2*pi / BoxSize[0]``, which is also the smallest
             ``q`` any finite sample can report. Default is None.
+
         pad : int, optional
             Number of leading q bins to skip, i.e. the points closest to
             ``q = 0``. Default is 1.
+
         roi : int, optional
             Half-width, in samples, of the window around the structural peak
             searched for the half-maximum crossings. Default is 20.
+
         fwhm : bool, optional
             If True, prepend the spectral width to the returned array. Default is True.
+            
         **kwargs
-            Forwarded to ``Statistics.fwhm_and_H``. Recognised keys and their
+            Forwarded to :class:`~tostada.Statistics.fwhm_and_H`. Recognised keys and their
             defaults here: ``q_ind_max`` (None), ``q_fit_max`` (None),
             ``q_fit_frac`` (0.45), ``smooth`` (False), ``smooth_window`` (5),
             ``peak_factor`` (0.5), ``fit_param`` (False).
@@ -324,7 +330,7 @@ class PointDistribution:
 
         See Also
         --------
-        Statistics.fwhm_and_H : the estimator, with its full documentation.
+        :meth:`~tostada.Statistics.fwhm_and_H` : the estimator, with its full documentation.
         ReciprocalSpace : computes and stores ``self.Sq_averaged``.
 
         Examples
@@ -447,8 +453,10 @@ class PointDistribution:
         -------
         selected_polygons : list of numpy.ndarray
             Polygons of the cells, one per particle. List of length ``N``, each polygon is an array of shape ``(n, 1, 2)``.
+
         positions : numpy.ndarray
             Array of shape ``(M, 2)`` containing the centroids of the cells. ``M`` can be smaller than the number of polygons ``N``.
+            
         properties : numpy.ndarray
             Object array of shape ``(M,)`` with ``RegionProperties`` objects, one per region, see :func:`~skimage.measure.regionprops`.
         """

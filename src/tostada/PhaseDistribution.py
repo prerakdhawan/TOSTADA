@@ -155,7 +155,7 @@ class PhaseDistribution:
 
     def ReciprocalSpace(self,**kwargs):
         """
-        Computes the reciprocal space response of the given phase distribution. Identical to :meth:`ReciprocalSpace <tostada.PointDistribution.PointDistribution.ReciprocalSpace>` in :class:`~tostada.PointDistribution.PointDistribution`. 
+        Computes the reciprocal space response of the given phase distribution. Similar to :meth:`ReciprocalSpace <tostada.PointDistribution.PointDistribution.ReciprocalSpace>` in :class:`~tostada.PointDistribution.PointDistribution`. 
         First object is the SpectralDensity (2D or 3D) along with it's reciprocal space vectors.
         Second object is the angular-averaged of the SpectralDensity computed in Statistics.py.
 
@@ -488,7 +488,7 @@ class PhaseDistribution:
         Calculate mean center-to-center distance of objects from Spectral density X(q).
         """
         if not hasattr(self, 'Xq_averaged'):
-            Xq = self.ReciprocalSpace()
+            Xq, _ = self.ReciprocalSpace()
         Dmean = stats.dmean_from_qpeak(self.Xq_averaged,factor=factor)
         print ('Mean center-to-center distance = {d}'.format(d=Dmean))
         return np.float32(Dmean)

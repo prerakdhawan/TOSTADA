@@ -35,7 +35,7 @@ class Phaseprocess:
     
     TODO: Add microstructure obtained from Cahn-Hilliard equation 
     """
-    def __init__(self, volumefraction,BoxSize,resolution,interpore_distance=None,is_3D=False):
+    def __init__(self, volumefraction,BoxSize,resolution,interpore_distance,is_3D=False):    
         self.volumefraction = volumefraction
         self.interpore_distance = interpore_distance
         self.is_3D = is_3D

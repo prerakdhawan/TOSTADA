@@ -149,6 +149,7 @@ class Visualize:
                               vmax,cmap):
         if not hasattr(self.distribution, 'Sq_averaged'):
             Sq = self.distribution.ReciprocalSpace(kmax=kmax)
+        #TODO: if there is already a computed Sq, kmax might differ -> therefore plot will be inconsistent with the requested kmax
         
         if (self.distribution.ndim==2):
             cax = ax[0].pcolormesh(self.distribution.Sq[0],self.distribution.Sq[1],self.distribution.Sq[2],vmax=vmax,cmap=cmap)
