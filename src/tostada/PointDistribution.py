@@ -1,9 +1,7 @@
 import numpy as np
-from scipy.spatial.distance import cdist
 from tostada.PhaseDistribution import PhaseDistribution
 import tostada.Statistics as stats
 from tostada.Statistics import Morphology
-from scipy.stats import binned_statistic
 import jax
 import jax.numpy as jnp
 import scipy.special as ss
@@ -1047,71 +1045,83 @@ class PointDistribution:
     
     def Phaseobject_voronoi(self,resolution,
                             rad=1, boundary_mask = None,skip_edges=None, output=True):
-        """
-        Creates a "2D" two-phase media from the point-pattern through Voronoi tessellation. Currently only implemented in 2D and with periodic boundaries.
-        It finds the finite vertices from the Voronoi cells and dilates them using given radii to form a porous microstructure.
+        r"""
+        Creates a 2D/3D two-phase media from the point-pattern through Voronoi tessellation. It finds the finite ridges of the Voronoi cells and dilates them using given radii to form a porous microstructure.
+        In 2D the ridges are the cell edges; in 3D they are the cell faces, whose boundary segments form the strut network of an open-cell foam.
         If the point distribution is periodic, the resulting phase distribution will also inherit the periodicity.
 
         Parameters
         ----------
         resolution : float
             Resolution of each pixel in microns.
-        
+
         rad : int, optional
-            Radius of the footprint used for dilating the network. If not provided, the result phase distribution is simply a one-pixel network.
-            The radius of the footprint can be tuned to obtain a given volume fraction.
-        
+            Approximate strut thickness in pixels. Struts are written as the set of voxels within a Euclidean distance ``rad/2`` of each ridge segment, so the thickness is same in every direction.
+
         boundary_mask : int, optional
-            Treatment of the boundary with a mask of M pixels on each edge. 
+            Treatment of the boundary with a mask of M pixels on each edge.
             If unspecified, assumes no masking. In such a case, phase is periodic only if underlying point-distribution is periodic.
+
+        skip_edges : int, optional
+            Number of randomly chosen struts to omit, for introducing defects. Indices refer to the de-duplicated edge list.
 
         Returns
         -------
         PhaseDistribution object
-        
+
         """
-        def isin_box(v):
-            return np.logical_and( (x_min < v[0] < x_max), (y_min < v[1] < y_max) )
-        #vor = Voronoi(self.tessellate()[:,:2])
         vor = Voronoi(self.tessellate()[:,:self.ndim])
         padding = int(1.0/resolution)*resolution
         resolution = (padding+self.BoxSize[0]+padding)/((padding+self.BoxSize[0]+padding)//resolution)
-        x_min, x_max = - self.BoxSize[0]/2 - padding, self.BoxSize[0]/2 + padding
-        y_min, y_max = - self.BoxSize[1]/2 - padding, self.BoxSize[1]/2 + padding
+        lo = -np.array(self.BoxSize[:self.ndim])/2 - padding
+        hi =  np.array(self.BoxSize[:self.ndim])/2 + padding
+        inbox = np.all((lo < vor.vertices[:,:self.ndim]) & (vor.vertices[:,:self.ndim] < hi), axis=1)
         valid_edges = []
         for vpair in vor.ridge_vertices:
             if -1 in vpair:
                 continue  # Skip infinite ridges
-            v0, v1 = vor.vertices[vpair[0]], vor.vertices[vpair[1]]
-            if isin_box(v0) and isin_box(v1):
-                valid_edges.append((v0, v1))
-        valid_edges = np.array(valid_edges)
-        rand_edges = np.random.randint(0,valid_edges.shape[0],skip_edges) if skip_edges is not None else None
-        psi = np.zeros([int((y_max-y_min)/resolution),int((x_max - x_min)/resolution) ])
-        #psi = np.zeros(np.int32(np.array(self.BoxSize)[:self.ndim]/resolution  ))
-        for i,(v0, v1) in enumerate(valid_edges):
-            v0_ = np.int64((v0 - np.array([x_min, y_min]))/resolution)
-            v1_ = np.int64((v1 - np.array([x_min, y_min]))/resolution)
-                #line(v0_,v0_[1])
-            line_mask = line(v0_[1],v0_[0],v1_[1],v1_[0])
-            if (np.isin(i,rand_edges)):
-                continue
+            if len(vpair) == 2:
+                segs = [(vpair[0], vpair[1])]
             else:
-                psi[line_mask] = 1
-        
-        #psi = binary_dilation(psi[int(padding/resolution):-int(padding/resolution),
-        #                            int(padding/resolution):-int(padding/resolution)],
-        #                            footprint=np.ones([rad,rad]))
-        psi = binary_dilation(psi,footprint=np.ones([rad,rad]))
+                segs = [(vpair[k], vpair[(k+1) % len(vpair)]) for k in range(len(vpair))]
+            for a, b in segs:
+                if inbox[a] and inbox[b]:
+                    valid_edges.append((a,b) if a<b else (b,a))
+        valid_edges = list(dict.fromkeys(valid_edges))
+        rand_edges = set(np.random.randint(0,len(valid_edges),skip_edges).tolist()) if skip_edges is not None else set()
 
-        clipped_phase = psi[int(padding/resolution):-int(padding/resolution),
-                                    int(padding/resolution):-int(padding/resolution)]
+        n = [int((hi[d]-lo[d])/resolution) for d in range(self.ndim)]
+        psi = np.zeros(n[::-1], dtype=bool)
+        V = ((vor.vertices[:,:self.ndim] - lo)/resolution)[:,::-1]
+        r = max(rad/2.0, 0.71)
+        r_int = int(np.ceil(r))
+        for i,(a, b) in enumerate(valid_edges):
+            if (i in rand_edges):
+                continue
+            p0, p1 = V[a], V[b]
+            blo = np.maximum(np.floor(np.minimum(p0,p1)).astype(int) - r_int, 0)
+            bhi = np.minimum(np.ceil(np.maximum(p0,p1)).astype(int) + r_int + 1, psi.shape)
+            if np.any(bhi <= blo):
+                continue
+            box = tuple(slice(blo[d], bhi[d]) for d in range(self.ndim))
+            g = np.ogrid[box]
+            d = p1 - p0
+            L2 = float(d @ d)
+            if L2 == 0:
+                dist2 = sum((g[k] - p0[k])**2 for k in range(self.ndim))
+            else:
+                t = np.clip(sum((g[k] - p0[k])*d[k] for k in range(self.ndim))/L2, 0.0, 1.0)
+                dist2 = sum((g[k] - p0[k] - t*d[k])**2 for k in range(self.ndim))
+            psi[box] |= (dist2 <= r*r)
+
+        p = int(padding/resolution)
+        clipped_phase = psi[tuple(slice(p,-p) for _ in range(self.ndim))]
         if (boundary_mask is not None):
             print ('Masking boundaries by {b} microns'.format(b=boundary_mask*resolution))
-            clipped_phase[:boundary_mask,:] = 1
-            clipped_phase[-boundary_mask:,:] = 1
-            clipped_phase[:,:boundary_mask] = 1
-            clipped_phase[:,-boundary_mask:] = 1
+            for ax in range(self.ndim):
+                sl = [slice(None)]*self.ndim
+                sl[ax] = slice(0,boundary_mask);          clipped_phase[tuple(sl)] = 1
+                sl[ax] = slice(-boundary_mask,None);      clipped_phase[tuple(sl)] = 1
 
         Phase = PhaseDistribution(clipped_phase, resolution=self.BoxSize[0]/clipped_phase.shape[0])
         if (output==True):
