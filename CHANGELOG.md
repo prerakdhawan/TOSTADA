@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.6.5 - 2026-12-01
+- - Added: 'square', 'diamond', 'triangle' and 'pentagon' pore shapes in Phaseobject, plus support for a user-supplied footprint array.
+
+## 0.6.5 - 2026-12-01
 - Added percolation for 2D/3D phase distributions.
 
 ## 0.6.4 - 2026-11-30

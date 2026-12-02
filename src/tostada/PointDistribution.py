@@ -1154,9 +1154,12 @@ class PointDistribution:
         dx : float
             Desired resolution for the PhaseDistribution (in microns)
 
-        shape : str, default: None
-            Shape of the pores. If None, the pores are spheres in 3D and disks in 2D. 
-            Other option currently: 'hexagon' (only available in 2D)
+        shape : str or numpy.ndarray, optional
+            Shape of the pores. If None, the pores are spheres in 3D and disks in 2D.
+            'square' and 'diamond' work in both 2D and 3D (cube and octahedron respectively).
+            'triangle', 'pentagon' and 'hexagon' are 2D only.
+            A boolean array may also be passed and is used directly as the footprint,
+            in which case ``diameter`` sets only the boundary padding.
 
         diameter : float, default: self.diameter
             Diameter of the pores.
@@ -1173,8 +1176,6 @@ class PointDistribution:
         res = 1/dx #resolution in pixels / microns
         diameter = self.diameter if diameter is None else diameter
         if (mode=='periodic'):
-            #rxy = X.tessellate()
-            #Box = X.tesselate_BoxSize()
             rxy_ = PointDistribution(self.tessellate(),diameter=diameter,BoxSize=self.tesselate_BoxSize())
             periodic_mask = 4*diameter
             rxy_ = rxy_.zoom(Box = [
@@ -1186,37 +1187,44 @@ class PointDistribution:
             padding=0
             Box = np.array(rxy_.BoxSize)
             rxy = rxy_.positions
-            #print (Box)
         else:
             rxy = self.positions
             factor=1
-            #padding=1.4
-            padding = 5 #5 pixels
+            padding = 5 
             Box = factor*np.array(self.BoxSize)
         
-        rxy = rxy + (1/2)*Box #0.5*np.array(X.BoxSize)
-        psi = np.ones(np.int32(res*Box[:self.ndim]  ))
+        rxy = rxy + (1/2)*Box 
+        psi = np.ones(np.int32(res*Box[:self.ndim]  ), dtype=bool)   
         r0 = np.int32(rxy*res)[:,:self.ndim]
         _mask = r0[(r0<psi.shape).all(axis=1)]
-        rad = int(diameter*res/2) #if diameter is None else int(diameter*res/2)
-        #_mask = r0[np.all(np.logical_and(r0<(np.array(psi.shape)-padding*rad) , (r0>0+padding*rad)) ,axis=1) ]
+        rad = int(diameter*res/2) 
         _mask = r0[np.all(np.logical_and(r0<(np.array(psi.shape)-rad - padding) , (r0>0+padding + rad)) ,axis=1) ] #leave a distance of r+padding from the boundaries.
         psi[tuple(_mask.T)] = 0
-        #print ()
         if (np.isscalar(self.diameter)==True):
-            if (self.is_3D):
-                single_object = ball(int(rad))
-            else:    
-                single_object = disk(int(rad))
-            theta = np.linspace(0, 2*np.pi, 6, endpoint=False)
-            # polygon vertices around origin
-            if (shape=='hexagon'): 
+            _ngon = {'triangle':3, 'pentagon':5, 'hexagon':6}
+            if isinstance(shape, np.ndarray):
+                single_object = shape.astype(bool)
+            elif shape is None:
+                if (self.is_3D):
+                    single_object = ball(int(rad))
+                else:
+                    single_object = disk(int(rad))
+            elif (shape=='square'):
+                single_object = np.ones((2*int(rad)+1,)*self.ndim, dtype=bool)
+            elif (shape=='diamond'): 
+                og = np.ogrid[tuple(slice(-int(rad), int(rad)+1) for _ in range(self.ndim))]
+                single_object = (sum(abs(x) for x in og) <= int(rad))
+            elif (shape in _ngon):
+                if (self.is_3D):
+                    raise ValueError("shape={!r} is only available in 2D.".format(shape))
+                theta = np.linspace(0, 2*np.pi, _ngon[shape], endpoint=False)
                 poly_x = rad * np.cos(theta)
                 poly_y = rad * np.sin(theta)
                 single_object = np.zeros((2*rad+1, 2*rad+1), dtype=bool)
                 rr, cc = polygon(poly_y + rad, poly_x + rad, single_object.shape)
                 single_object[rr, cc] = True
-            
+            else: 
+                raise ValueError("unknown shape {!r}".format(shape))
         psi = asnumpy(binary_erosion(cp.asarray(psi),cp.asarray(single_object),border_value=1))#mask=cp.asarray(mask)) )
         #psi = (binary_erosion((psi),(single_object))) 
         if(mode=='periodic'):
