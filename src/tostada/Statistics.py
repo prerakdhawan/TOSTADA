@@ -14,20 +14,20 @@ import warnings
 def angular_average(data,dkx):
     """
     1D-Angular average of any object in real or reciprocal space. Can be used for Phase,Point,Texture distribution. 
-    Should be of the form data[0],data[1],.., = mapping quantites (real space or reciprocal space) and data[-1]=quantity to be averaged
+    Should be of the form ``data[0],data[1],.., = mapping quantites`` (real space or reciprocal space) and ``data[-1]=quantity`` to be averaged.
 
     Parameters
     ----------
-    
-    data : numpy.Ndarray
-        Averaging dataset of the form N x Ndarray
+    data : numpy.ndarray
+        Array of shape Array of shape ``(3, n_1, n_2)`` in 2D or ``(4, n_1, n_2, n_3)`` in 3D. Averaging dataset
+
     dkx : float
         Resolution for averaging 
     
     Returns
     -------
-    data_avg : 2xN array
-        Averaged quantity where 1st column is the mappable and 2nd column is angular averaged quantity. 
+    data_avg : numpy.ndarray
+        Array of shape ``(n_bins, 2)``. Averaged quantity where ``data_avg[:,0]`` is the mappable and ``data_avg[:,1]`` is angular averaged quantity. 
     """
     nkx=data[0].shape[0] 
     Q = np.linalg.norm(data[:data[-1].ndim],axis=0).flatten() #NxNxN if image is 3D else NxN
@@ -70,37 +70,50 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
  
     Parameters
     ----------
-    array : (N, 2) ndarray
-        Spectral density or structure factor. Column 0 is ``q``, column 1 is ``X(q)`` or ``S(q)``.
+    array : numpy.ndarray
+        Spectral density or structure factor of shape ``(N, 2)``. Column 0 is ``q``, column 1 is ``X(q)`` or ``S(q)``.
+
     hud_class : bool, optional
         If True, additionally return ``A`` and ``alpha`` from the small-``q``
         fit alongside H. No extra fitting is performed. Default is False.
+
     pad : int, optional
         Number of leading q bins to skip, i.e. the points closest to ``q = 0``, where the angular average is least reliable. Forced to at least 1,
         since ``q = 0`` cannot enter a power-law fit. Default is 1.
+
     roi : int, optional
         Half-width, in samples, of the window around the peak searched for the half-maximum crossings. Default is 20.
+
     q_ind_max : int or None, optional
         Index of the small-``q`` fit window, so the fit uses``array[pad:q_ind_max]``. 
         Overrides ``q_fit_frac``. An index window is tied to the FFT grid, so the same sample at a different image size gives a different window; 
         prefer the default automatic window or ``q_fit_max``. Default is None.
+
     fwhm : bool, optional
         If True, prepend the FWHM to the returned array. Default is True.
+
     smooth : bool, optional
         Apply a moving-average filter to the small-``q`` data before fitting. Affects the fit only, not the peak search or the FWHM. Default is False.
+
     smooth_window : int, optional
         Width of the moving-average filter in samples. Default is 5.
+
     peak_factor : float, optional
         Fraction of the peak height defining the width level. ``0.5`` gives the FWHM; ``1 / e**2`` gives the ``1/e**2`` width. Default is 0.5.
+
     fit_param : bool, optional
         Print the fitted parameters, H and its resolution. Default is False.
+
     q_fit_max : float or None, optional
         Upper limit of the small-``q`` fit window in physical ``q`` units. Overrides both ``q_ind_max`` and ``q_fit_frac``. Default is None.
+        
     q_fit_frac : float, optional
         Automatic fit window, as a fraction of ``q_peak``. Used when neither ``q_fit_max`` nor ``q_ind_max`` is given. 
         Values near 0.45 are the sweet spot: wider windows reach into the rise toward the peak and bias ``alpha`` upward, narrower ones leave too few points and let noise drive ``S0`` negative. Default is 0.45.
+
     peak_prominence : float, optional
         Minimum prominence of the structural peak, as a fraction of the data range, used to locate the first dominant peak. Default is 0.10.
+
     median_window : int, optional
         Kernel of the median filter applied to a working copy of ``X`` for peak location only. Makes the peak search immune to isolated noisy bins at
         high ``q``, which are common in angular averages where few pixels contribute. Must be odd. Default is 5.
@@ -110,10 +123,10 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
     ndarray or float
         The contents depend on ``fwhm`` and ``hud_class``:
  
-        - ``fwhm=True,  hud_class=False`` : ``[fwhm, H]``
-        - ``fwhm=True,  hud_class=True``  : ``[fwhm, H, A, alpha]``
-        - ``fwhm=False, hud_class=False`` : ``H``, as a float
-        - ``fwhm=False, hud_class=True``  : ``[H, A, alpha]``
+        - ``fwhm=True,  hud_class=False``: ``[fwhm, H]``
+        - ``fwhm=True,  hud_class=True``: ``[fwhm, H, A, alpha]``
+        - ``fwhm=False, hud_class=False``: ``H``, as a float
+        - ``fwhm=False, hud_class=True``: ``[H, A, alpha]``
  
         ``fwhm`` is NaN only if the peak sample itself does not reach the
         half-maximum level. H is never negative.
@@ -211,35 +224,34 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
     else:
         return HU_data
 
-def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None,pre_factor=1,**kwargs):
-    """
-    Computes the order metric \tau from an angular-averaged Structure Factor or Spectral Density. Quantifies translational order in the system.
+def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **kwargs):
+    r"""
+    Computes the order metric :math:`\tau` from an angular-averaged Structure Factor or Spectral Density. Quantifies translational order in the system.
 
     Parameters
     ----------
-    array : 2xN array
-        1D spectral density or structure factor. Could be passed from angular_average() or separately. 
+    array : numpy.ndarray
+        Array of shape ``(n_bins, 2)``. 1D spectral density or structure factor. Could be passed from :func:`angular_average() <tostada.Statistics.angular_average>` or separately. 
     
-    spectrum_type : str
-        Possible values : 'sq' for structure factor and 'xq' for spectral density
+    spectrum_type : str, default: 'sq'
+        Possible values: 'sq' for structure factor and 'xq' for spectral density.
 
-    pad : int
-        M pixels to be ignored from q=0. Default : 0
+    pad : int, default: 0
+        M pixels to be ignored from q=0.
     
     dim : int
-        Dimensions of the original distribution
+        Dimensions of the original distribution.
 
-    q_max : float
-        Maximum q until which the summation must be carried out. Default : taken from Sq/Xq data
+    q_max : float, optional
+        Maximum q until which the summation must be carried out. If None, the maximum q from the data is used.
 
-    pre_factor : float
-        Normalization for the metric. Default : 1
+    pre_factor : float, default: 1
+        Normalization for the metric.
     
     Returns
     -------
     tau : float
-        translational order metric tau 
-
+        Translational order metric :math:`\tau`
     """    
     array = array[(np.isnan(array)==False)[:,0]]
     pad = pad # M pixels away from zeroth peak 
@@ -264,25 +276,23 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None,pre_factor=1,**kw
     tau = pre_factor * norm_prefactor * q_integral
     return tau
     
-def dmean_from_qpeak(array,factor=np.sqrt(3)/2):
-    """
+def dmean_from_qpeak(array,factor=2/np.sqrt(3)):
+    r"""
     Estimate mean inter- pore/object distance `dmean` from characteristic peak in the reciprocal space.
-    
     
     Parameters
     ----------
-    array : 2xN array
-        1D spectral density. Could be passed from angular_average() or separately. 
+    array : numpy.ndarray
+        Array of shape ``(N, 2)``. 1D spectral density. Could be passed from :func:`angular_average() <tostada.Statistics.angular_average>` or separately. First column is the wave-vector q, second column is the spectral density value.
 
-    factor : float
-        Factor by which the 2pi/q0 should be scaled to get dmean.
-        If the peak is at q0, factor = 1 represents system closer to square lattice and (sqrt(3)/2) closest to hexagonal lattice.
+    factor : float, default: 2/np.sqrt(3)
+        Factor by which the :math:`2\pi/q_0` (distance between the lattice planes) should be scaled to get dmean.
+        If the peak is at :math:`q_0`, `factor` = 1 represents system closer to square lattice and :math:`2/\sqrt{3}` closest to hexagonal lattice.
 
     Returns
     -------
-    dmean : float
-        Mean center to center distance of objects/pores.
-        
+    dmean : numpy.ndarray
+        Array of shape (1,). Mean center to center distance of objects/pores.
     """
     array = array[(np.isnan(array)==False)[:,0]]
     max_value = np.max(array[:,1])
@@ -317,7 +327,7 @@ def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_co
         Number of radii sampled between 0 and ``r_max``. If None, radii are spaced by one voxel. 
         The distance transform is continuous, so :math:`H(r)` can be sampled as finely as wanted at no extra cost.
 
-    edge_correction : bool, default: ``True``
+    edge_correction : bool, default: True
         Restrict the sample to pore voxels at least ``r_max`` from the image border (minus sampling). 
 
     Returns
@@ -368,8 +378,10 @@ def percolation(image, phase=0, connectivity=1):
     ----------
     image : ndarray
         Two-phase image (2D or 3D).
+
     phase : int, default: ``0``
         Value identifying the phase to analyse. 0 is the pore phase by convention.
+
     connectivity : int, default: ``1``
         1 for face connectivity (4 neighbours in 2D, 6 in 3D), 2 for face + corners (8 neighbours in 2D, 26 in 3D).
  
@@ -398,10 +410,23 @@ def percolation(image, phase=0, connectivity=1):
     return dict(n_clusters=int(n), largest_fraction=float(sizes.max()/im.sum()), spans=spans)
 
  
-def rho_analytic(h,param,option=['gaussian','hyperbolic','cosine','sinc','exponential','stable','spherical']):
+def rho_analytic(h, param, option='gaussian'):
     """
     Analytic functions for correlation functions. Can be used to generate a gaussian random field which can then be used for a texture or a microstructure.
 
+    Parameters
+    ----------
+    h : float or numpy.ndarray
+        Distance where the correlation function is evaluated.
+    param : float
+        Parameter controlling the shape of the correlation function. Its meaning depends on the chosen option.
+    option : str, default: 'gaussian'
+        Type of correlation function. Valid options are: ``'gaussian'``, ``'hyperbolic'``, ``'cosine'``, ``'sinc'``, ``'exponential'``, ``'stable'`` and ``'spherical'``.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Value of the correlation function at distance ``h``.
     """
     def gaussian(param,h):
         return np.exp(-param*h**2)
@@ -418,6 +443,7 @@ def rho_analytic(h,param,option=['gaussian','hyperbolic','cosine','sinc','expone
     rho_functions = {
         'gaussian': gaussian,
         'hyperbolic': hyperbolic,
+        #TODO: cosine function - was in options
         'sinc': sinc,
         'exponential': exponential,
         'stable': stable,
@@ -429,9 +455,29 @@ def rho_analytic(h,param,option=['gaussian','hyperbolic','cosine','sinc','expone
 
     return rho_functions[option](param,h)
 
-def Sq_analytic(q,dmean,param,option=['ginibre','fourier_dual_ocp','hermite_gaussian','anti_hud']):
+def Sq_analytic(q, dmean, param, option='ginibre'):
     """
-    Analytic functions for structure factor. Can be used to generate a point distribution with prescribed S(q) using tostada.Optimization.
+    Analytic functions for structure factor. Can be used to generate a point distribution with prescribed S(q) using :class:`~tostada.Optimization`.
+
+    Parameters
+    ----------
+    q : float or numpy.ndarray
+        Wavevector where the structure factor is evaluated.
+
+    dmean : float
+        Mean distance between points. Is used to make ``q`` dimensionless with ``x = dmean * q``.
+
+    param : float
+        Only used for option 'hermite_gaussian', where it scales the amplitude of the first Hermite-Gaussian perturbation. 
+        Ignored for other options.
+
+    option : str, default: 'ginibre'
+        Type of structure factor. Valid options are: ``'ginibre'``, ``'fourier_dual_ocp'``, ``'hermite_gaussian'``, ``'anti_hud'``.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Value of the analytic structure factor at wavevector ``q``.
     """
     def ginibre(q,param=None):
         return 1 - np.exp(-(dmean*q)**2/(4*np.pi))
@@ -453,17 +499,54 @@ def Sq_analytic(q,dmean,param,option=['ginibre','fourier_dual_ocp','hermite_gaus
 
     return Sq_functions[option](q,param)
 
-def RSA_distribution_function(x,mean,var,scale=1):
+def RSA_distribution_function(x,mean,std,scale=1):
     """
-    Decides the sticking probability of a particle based on distance-dependent thinning rule of Random Sequential Adsorption process.
+    Decides the sticking probability of a particle based on distance-dependent thinning rule of Random Sequential Adsorption process. 
+    For ``x < mean``, the probability decays as a Gaussian, while for ``x >= mean``, it is ``scale * 1``.
+
+    Parameters
+    ----------
+    x : float or numpy.ndarray
+        Gap between the surfaces of a candidate particle and a neighbor, i.e. the distance between the particle centers minus the particle diameter. Negative values mean overlap.
+
+    mean : float
+        Gap from which the sticking probability is no longer reduced.
+
+    std : float
+        Standard deviation controlling the width of the Gaussian decay for ``x < mean``.
+
+    scale : float, optional
+        Scaling factor for the sticking probability. Default is 1.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Sticking probability of the particle.
     """
-    return np.piecewise(x,[x<mean,x>=mean],[lambda x: scale*np.exp(-(x-mean)**2/(2*var**2)),lambda x: scale*1])
+    return np.piecewise(x,[x<mean,x>=mean],[lambda x: scale*np.exp(-(x-mean)**2/(2*std**2)),lambda x: scale*1])
         
 
 def MaternIII_distribution_function(x, alpha, beta=None):
     """
-    Decides the sticking probability of a particle based on distance-dependent thinning rule of soft-core Matern type III process. 
-    If beta=None, assumes beta=alpha (hard-core process)
+    Decides the sticking probability of a particle based on distance-dependent thinning rule of soft-core Matern type III process.  
+
+    Parameters
+    ----------
+    x : float or numpy.ndarray
+        Argument of the thinning rule, e.g. the overlap ``D - d`` between particles, 
+        where ``D`` is the hard-core distance (e.g. particle diameter) and ``d`` is the actual distance between a candidate particle and an already retained particle.
+
+    alpha : float
+        Value of ``x`` up to which the point is always retained. For ``alpha < x < beta`` the sticking probability decreases linearly with ``(beta - x) / (beta - alpha)``.
+
+    beta : float, optional
+        Value of ``x`` beyond which the point is never retained.
+        If None, it is assumed to be equal to ``alpha`` (hard-core process).
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Sticking probability of the particle.
     """
     beta = alpha if beta is None else beta
     return np.piecewise(
@@ -475,24 +558,36 @@ def MaternIII_distribution_function(x, alpha, beta=None):
     )
 
 def yukawa_potential_hard(x, eps, R1, R2, kappa, r_c):
-    """
-    Hard-sphere Yukawa potential function (DLVO). 
+    r"""
+    Hard-sphere Yukawa potential function (DLVO). Computed as a piecewise function with a hard-core repulsion at contact and a Yukawa tail up to a cutoff distance. 
+    For ``x <= Dij = R1 + R2``, the potential is considered infinitely repulsive (``1e10``). 
+    For ``Dij < x <= r_c``, the potential follows the Yukawa form :math:`\epsilon \left( \frac{e^{-\kappa (x - Dij)}}{x/Dij} - \frac{e^{-\kappa (r_c - Dij)}}{r_c/Dij} \right)`, 
+    and for ``x > r_c``, the potential is zero.
 
     Parameters
     ----------
-    x : float or ndarray  
-        Distance of the particle-pair. 
+    x : float or numpy.ndarray
+        Distance of the particle-pair.
+
     eps : float
         Strength of the interaction.
+
     R1 : float
         Diameter of particle 1
+
     R2 : float 
         Diameter of particle 2
+
     kappa : float
         Inverse screening length of the interaction. For long-range interactions, kappa should be small (1/kappa is longer)
+
     r_c : float
-        Critical length beyond which the distances are ignored
+        Critical length beyond which the distances are ignored, i.e. the potential is considered zero beyond this distance.
  
+    Returns
+    -------
+    float or numpy.ndarray
+        Value of the hard-sphere Yukawa potential at distance ``x``.
     """
     Dij = R1+R2
     return np.piecewise(
@@ -508,7 +603,6 @@ def harmonic_potential(pos,A,r0=0,axis=2):
 
     Parameters
     ----------
-
     pos :  float or ndarray
         Position of the particle
     
@@ -521,26 +615,60 @@ def harmonic_potential(pos,A,r0=0,axis=2):
     axis : int
         Axis along which the potential is applied. Axis=0 for x-direction, 1 for y-direction and 2 for z-direction. Default : z-direction.
     
+    Returns
+    -------
+    float or numpy.ndarray
+        Value of the harmonic potential at the given position.
     """
     coord = pos[axis]
     return 0.5 * A * (coord-r0)**2
 
 class Morphology:
-    """
+    r"""
     Evaluate the morphological properties of the distribution. Discrete objects/voids are detected by first finding contours and later approximating each with a closed polygon.
     Can be used to obtain center-of-mass of each arbitrarily shaped object/void, their interfacial length (perimeter) and the shape descriptors capturing the local s-fold symmetries in the system. 
-    ! Currently, only implemented/tested for 2D distributions. Future release will also have area and curvature of each object/void.
+    NOTE: Currently, only implemented/tested for 2D distributions. Future release will also have area and curvature of each object/void.
 
     Parameters
     ----------
-
-    distribution : tostada.PhaseDistribution object
+    distribution : :class:`~tostada.PhaseDistribution.PhaseDistribution` or :class:`~tostada.PointDistribution.PointDistribution`
         Distribution for which the morphological parameters are to be evaluated. 
         Both :class:`~tostada.PointDistribution.PointDistribution` and :class:`~tostada.PhaseDistribution.PhaseDistribution` can create a `Morphology` object through a `get_morphological_parameters()` method.
+        Will be stored as ``self.distribution``.
 
     smax : int
-        Maximum order until which the structure metrics are to be evaluated. For example, smax=6 captures q0, q1, ..., q6. 
+        Maximum order until which the structure metrics are to be evaluated. For example, ``smax=6`` captures ``q0, q1, ..., q6``. Will be stored as ``self.smax``.
     
+    kwargs : dict, optional
+        Keyword arguments to be passed to :meth:`PhaseDistribution.get_morphological_parameters <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters>` 
+        or :meth:`PointDistribution.get_morphological_parameters <tostada.PointDistribution.PointDistribution.get_morphological_parameters>` of the distribution object, see the respective method documentation for valid arguments.
+
+    Attributes
+    ----------
+    positions : numpy.ndarray
+        Array of shape ``(M, 2)``, where M is the number of valid cells/polygons (polygons with non-zero area), containing the centroids of the detected cells (pores/voroni-polygons).
+
+    polygons : list of numpy.ndarray
+        List of ``N`` (also non valid included) polygons approximating the detected objects/voids. Each entry contains a polygon as an array of shape ``(n, 1, 2)``, where n is the number of vertices of the polygon.
+
+    psi : numpy.ndarray
+        Array of shape ``(N, smax+1)`` containing Minkowski structure metrics up till the order ``self.smax`` for each polygon. 
+        The s-th order Minkowski structure metric for one polygon is given by :math:`\psi_s = \sum_{i} L_i e^{\mathrm{i} s \vartheta_i}`, where :math:`L_i` is the length of edge :math:`i`, 
+        and :math:`\vartheta_i` is the angle its corresponding normal makes with the horizontal axis ``x``.
+        ``psi[:,0]`` contains the perimeter :math:`|\psi_0|` of each polygon and ``psi[:,s>0]`` will return :math:`\frac{|\psi_s|}{|\psi_0|}` for the order ``s``.
+
+    orientations : numpy.ndarray
+        Array of shape ``(N, smax+1)`` containing the orientations :math:`\frac{\arg(\psi_s)}{s}` of the detected objects/voids for each order up till ``smax``.
+
+    coordination_numbers : numpy.ndarray
+        Array of shape ``N`` containing the number of vertices (:math:`\approx` number of neighbors) for each polygon.
+
+    properties : numpy.ndarray
+        Object array of shape ``(M,)`` with ``RegionProperties`` objects, one per region, see :func:`~skimage.measure.regionprops`.
+
+    References
+    ----------
+    .. [1] Anisotropy analysis by IMT. morphometry.org. https://morphometry.org/theory/anisotropy-analysis-by-imt (02.12.2026)
     """
     def __init__(self, distribution=None,smax=6,**kwargs):
         self.distribution = distribution
@@ -554,22 +682,21 @@ class Morphology:
     
     @staticmethod
     def polygon_normals_and_lengths(polygon):
-        """
+        r"""
         Quantifies the interface (boundary in 1D) of a polygon by evaluating the length of each segment and the angle its corresponding normal makes with the horizontal axis.
         This is used in :meth:`structure_metrics <tostada.Statistics.Morphology.structure_metrics>` to decompose the obtained quantity into irreducible representation of the rotation group.
 
         Parameters
         ----------
 
-        polygon : N x 2 array
-            Array of points comprising the input polygon. If using a :class:`~tostada.PhaseDistribution.PhaseDistribution`, this can be the shape of detected objects/pores.
-
+        polygon : list of numpy.ndarray
+            Array of shape ``(n, 2)`` containing the coordinates of the polygon vertices.
+            If using a :class:`~tostada.PhaseDistribution.PhaseDistribution`, this can be the shape of detected objects/pores.
+            
         Returns
         -------
-
-        out : N x 2 array
-            Array where the zeroth column contains length of each edge and first column are the outward normal angles in radians.
-
+        out : numpy.ndarray of tuple
+            Array of shape ``(n, 2)`` where ``out[:,0]`` contains length :math:`L_i` of each edge and ``out[:,1]`` are the outward normal angles :math:`\vartheta_i` in radians.
         """
         coords = polygon
         N = len(coords) #- 1  # last point = first point
@@ -597,20 +724,23 @@ class Morphology:
     def structure_metrics(self,polygons):
         """
         Evaluates the normalized Minkowski Structure Metrics for each object/void in the PhaseDistribution. 
-        Each structure metric q0,q1,...,qs qualitatively captures the s-fold symmetry. For more details, see https://morphometry.org/theory/anisotropy-analysis-by-imt. 
+        Each structure metric ``q0,q1,...,qs`` qualitatively captures the s-fold symmetry.
+
+        Parameters
+        ----------
+        polygons : list of numpy.ndarray
+            List of ``N`` polygons, each of shape ``(n, 2)`` containing the coordinates of the polygon vertices.
 
         Returns
         -------
-
-        psi : M x smax array
-            Minkowski structure metrics up till the order `smax` for each M polygons. psi[:,0] contains perimeter of each polygon.
+        psi : numpy.ndarray 
+            Array of shape ``(N, smax+1)`` containing Minkowski structure metrics up till the order ``self.smax`` for each M polygons. psi[:,0] contains perimeter of each polygon.
         """
-
         s = np.arange(self.smax+1)
         num_poly = len(polygons)
         psi = np.zeros([num_poly,s.shape[0]])
         thetas = np.zeros([num_poly,s.shape[0]])
-        n_coordination = np.zeros(num_poly)
+        n_coordination = np.zeros(num_poly, dtype=int)
         for i in range(num_poly):
             poly = polygons[i].reshape(-1,2)
             den = self.polygon_normals_and_lengths(poly)
@@ -620,12 +750,40 @@ class Morphology:
             psi[i,:] = np.abs(psi_)/np.abs(psi_[0])
             psi[i,0] = np.abs(psi_[0])
             thetas[i,:] = np.nan_to_num(np.angle(psi_)/(s+1e-10))
-            n_coordination = len(poly)
+            n_coordination[i] = len(poly)
         return psi,thetas,n_coordination
 
-    def misorientation_angles(self, k_neighbors=6, target=np.pi/3, is_periodic=False,Lx=None,Ly=None):
-        """
-        Computes the mean angle of displacement for the given PointDistribution or PhaseDistribution. Can be used to study grain-boundaries in the system.
+    def misorientation_angles(self, k_neighbors=6, target=np.pi/3, is_periodic=False, Lx=None, Ly=None):
+        r"""
+        Computes the mean relative deviation of angles between neighbors to the target angle for the given :class:`~tostada.PointDistribution.PointDistribution` or :class:`~tostada.PhaseDistribution.PhaseDistribution`. 
+        Can be used to study grain-boundaries in the system.
+        For one point :math:`i` and its :math:`k` nearest neighbors, the angle between its neighbors is defined by :math:`\Delta_{j} = \varphi_{j+1} - \varphi_{j}`, where :math:`\varphi_{j} = \arctan2(y_j - y_i, x_j - x_i)` with (:math:`\varphi_1 < \dots < \varphi_k`) and :math:`\varphi_{k+1} := \varphi_1 + 2\pi`. Therefore mean misorientation metric for point :math:`i` is defined as:
+
+        .. math::
+
+            m_i = \frac{1}{k} \sum_{j=1}^{k} \frac{|\Delta_{j} - \vartheta|}{\vartheta}
+
+        where :math:`\vartheta` is the ``target`` angle, and :math:`k` is ``k_neighbors``.
+         
+        Parameters
+        ----------
+        k_neighbors : int, optional
+            Number of nearest neighbors to consider. Default is 6 (must be larger than 2), which is the typical coordination number for a hexagonal arrangement.
+
+        target : float, optional
+            Target misorientation angle in radians. Default is ``np.pi/3``, which would be the case for a hexagonal arrangement.
+
+        is_periodic : bool, optional
+            If True, periodic boundary conditions are applied and bond vectors are reduced to the nearest periodic image (minimum image convention). 
+            Positions must lie within ``[0, Lx) x [0, Ly)``. Default is ``False``.
+
+        Lx, Ly : float, optional
+            Box size in the x and y direction. Required if ``is_periodic`` is True.
+
+        Returns
+        -------
+        numpy.ndarray 
+            Array of shape ``(N,)`` containing :math:`m_i` for each particle (dimensionless).
         """
         tree = cKDTree(self.positions,boxsize=[Lx,Ly]) if is_periodic else cKDTree(self.positions)
         # FIXED: dists first, then idx
@@ -645,45 +803,56 @@ class Morphology:
             misorientation_metric[i] = np.mean(np.abs(diffs - target)) / target
         return misorientation_metric
 
-    def get_local_properties(self,options=['area','euler_number','orientation','eccentricity','perimeter']):
+    def get_local_properties(self,option):
         """
         Gives the local properties of each detected region. Essentially a wrapper around skimage's regionprop.
 
         Parameters
         ----------
-        options : str
+        option : str
             Quantity that needs to be evaluated for each detected morphological object. Possible options are:
-                area : area of each object
-                euler number : connectivity of the objects
-                eccentricity : anisotropy of the objects
-                perimeter : perimeter of the objects
+
+                - ``'area'`` : area of each object
+                - ``'euler number'`` : connectivity of the objects
+                - ``'orientation'`` : orientation of the objects
+                - ``'eccentricity'`` : anisotropy of the objects
+                - ``'perimeter'`` : perimeter of the objects
 
         Returns
         -------
-        prop_array : M x 1 array
-            Array of M scalar values for each detected object. 
+        numpy.ndarray
+            Array of shape ``(M,)`` containing scalar values for each detected object in ``self.properties``.
         """
-        prop_array = np.array([getattr(p,options) for p in self.properties])
+        prop_array = np.array([getattr(p,option) for p in self.properties])
         return prop_array
 
-    def get_morphology_stats(self,ax=None,skipind=1,orientations=False,plot_results=True,**kwargs):
+    def get_morphology_stats(self, ax=None, skipind=1, orientations=False, plot_results=True, **kwargs):
         """
         Morphological statistics of the detected shapes. Takes mean and standard deviation of each Minkowski structure metrics and plots a bar chart for summary.
-        The mean and standard deviation are later accesible as `.mean_stats` and `.std_stats`, respectively.
+        The mean and standard deviation are later accesible as ``self.mean_stats`` and ``self.std_stats``, respectively.
 
         Parameters
         ----------
+        ax : matplotlib.axes.Axes, optional
+            Matplotlib axes to plot the morphological statistics. If not provided, a new figure and axes are created.
+
         skipind : int
-            Number of initial polygons to be skipped (first one or two are generally the simulation domain itself)
+            Number of initial polygons to be skipped (first one or two are generally the simulation domain itself).
 
         orientations : bool
-            If True, plots the orientation statistics
+            If True, plots the orientation statistics. Note that the mean and standard deviation of the orientations will be stored in ``self.mean_stats_orientations`` and ``self.std_stats_orientations``. Default is False.
+
+        plot_results : bool
+            If True, plots the morphological statistics. Default is True.
+
+        kwargs : dict, optional
+            Additional keyword arguments passed to :meth:`~matplotlib.axes.Axes.bar`.
 
         Returns
         -------
-        ax : matplotlib.axes, optional
-            Matplotlib axes containing the detected polygons. Can be used to combine several plots. If not provided, creates a new figure.
-
+        matplotlib.axes.Axes or tuple
+            Matplotlib axes containing the detected polygons. Can be used to combine several plots.
+            If ``plot_results`` is False, returns a tuple containing the mean and standard deviation of the morphological statistics.
         """
         self.mean_stats = np.mean(self.psi[skipind:,:],axis=0)
         self.std_stats = np.std(self.psi[skipind:,:],axis=0)
@@ -704,10 +873,30 @@ class Morphology:
         else:
             return self.mean_stats,self.std_stats
         
-    def draw_polygon(self,resolution,polygon_ind, shape, shift_vec=[0,0]):
-            """
-            Draw a given polygon detected by the self.polygons. Creates a two-phase media such that I(polygon) = 1 and I(~polygon) = 0.
+    def draw_polygon(self, resolution, polygon_ind, shape, shift_vec=[0,0]):
+            r"""
+            Draw a given polygon detected by the ``self.polygons``. Creates a two-phase media such that I(polygon) = 1 and I(~polygon) = 0.
 
+            Parameters
+            ----------
+            resolution : float
+                Resolution of the output image. Note that :math:`\text{shape}_i \geq \frac{max_k(\mathbf{r}_{k,i} + \mathbf{s})}{\text{resolution}}`, 
+                where :math:`\mathbf{r}_{k,i}` are the coordinates of the polygon vertices and :math:`\mathbf{s}` is the ``shift_vec``.
+                Otherwise, the polygon may not fit within the specified shape.
+
+            polygon_ind : int or list of int
+                Index or indices of the polygon(s) to be drawn from ``self.polygons``.
+
+            shape : tuple of int
+                Defines the shape of the output image e.g (512, 512). Passed to :meth:`skimage.draw.polygon`. 
+
+            shift_vec : list of int, optional
+                2D Vector by which to shift the polygon coordinates. Default is [0,0].
+
+            Returns
+            -------
+            label_img : numpy.ndarray of int
+                Binary image with the drawn polygon(s). Pixels inside the polygon(s) are 1, and outside are 0.
             """
             label_img = np.zeros(shape, dtype=np.int32)
             if type(polygon_ind) == int:

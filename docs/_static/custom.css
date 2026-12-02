@@ -42,24 +42,35 @@ dl.py.function > dt .sig-prename {
     color: #ad442f !important;
 }
 
-/*
-.rst-content dl.field-list code.xref,
-.rst-content dl.field-list > dd em {
-    color: #8d3600 !important; 
-    font-style: inherit;
-}
-*/
-
-/* sidebar: hide the class entries, keep the sections and their methods */
+/* sidebar: hide the class entries, keep the sections and their methods 
 .wy-menu-vertical li:has(> a[href$="#tostada.pointprocess.Pointprocess"]),
 .wy-menu-vertical li:has(> a[href$="#tostada.phaseprocess.Phaseprocess"]),
 .wy-menu-vertical li:has(> a[href$="#tostada.PointDistribution.PointDistribution"]),
 .wy-menu-vertical li:has(> a[href$="#tostada.PhaseDistribution.PhaseDistribution"]) {
     display: none;
 }
-
+*/
 .wy-nav-content {
     max-width: 1200px; 
+}
+
+
+/* Parameter-signature: sets to normal style and inherits color */
+dt.sig,
+dt.sig .sig-paren,
+dt.sig .sig-name {
+    color: #333 !important; 
+}
+
+/* parameter name styling */
+em.sig-param > span.n:first-child {
+    color: #4e90bd;        /* nach Geschmack */
+    font-style: italic;
+}
+
+/* default value styling */
+em.sig-param .default_value {
+    color: #5e5e5e;
 }
 
 

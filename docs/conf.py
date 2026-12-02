@@ -38,7 +38,6 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 
 nb_execution_mode = "off"
 
-
 myst_enable_extensions = ["dollarmath", "colon_fence"] # allow grids, etc. for md
 myst_heading_anchors = 4
 suppress_warnings = ["myst.header"]
@@ -76,6 +75,7 @@ toc_object_entries_show_parents = "hide"  # sidebar: "zoom" instead of "PointDis
 napoleon_use_ivar = True
 napoleon_use_rtype = False
 napoleon_preprocess_types = True
+autodoc_preserve_defaults = True
 
 
 def setup(app):
