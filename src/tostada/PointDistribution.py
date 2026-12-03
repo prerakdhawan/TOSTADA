@@ -351,8 +351,8 @@ class PointDistribution:
         resolution = kwargs.get('resolution',0.01)
         if (method=='voronoi'):
             phase = self.Phaseobject_voronoi(resolution,rad=kwargs.get('rad',2),output=False)
-        elif (method=='trivalent'):
-            phase = self.Phaseobject_trivalent(resolution,rad=kwargs.get('rad',2),output=False)
+        elif (method=='delaunay'):
+            phase = self.Phaseobject_delaunay(resolution,rad=kwargs.get('rad',2),output=False)
         pad_int = int(pad/phase.resolution)
         def isin_box(v):
             return np.logical_and(np.greater(v, coords_min ), np.less(v, coords_max ) )
@@ -1128,10 +1128,9 @@ class PointDistribution:
             print ('Volume fraction of generated phase = {v} with resolution = {r}'.format(v=Phase.volumefraction,r=Phase.resolution))
         return Phase 
 
-    def Phaseobject_trivalent(self, resolution, rad=1, boundary_mask=None,output=True):
+    def Phaseobject_delaunay(self, resolution, rad=1, boundary_mask=None,output=True):
         """
-        Creates a "2D" trivalent two-phase media from the point-pattern through Centroidal Tessellation. Creates a trivalent network whose volume fraction is decided by `rad`.
-        Works with periodic point patterns by tessellating and then cropping to the central box.
+        Creates a "2D" Delaunay two-phase media from the point-pattern through Centroidal Tessellation. Works with periodic point patterns by tessellating and then cropping to the central box.
         
         Parameters
         ----------
