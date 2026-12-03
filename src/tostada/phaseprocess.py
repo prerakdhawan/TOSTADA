@@ -51,72 +51,7 @@ class Phaseprocess:
             image = np.where(image>-norm.ppf(self.volumefraction),1,0)
         return PhaseDistribution(image,self.resolution)
 
-    def spinodal_decomposed_microstructure(self, D = 1, gamma=0.5, num_iter=5000, 
-                                            dt = 0.001, frame_iter=10,seed=44, 
-                                            animate=False, binarize = False, initial_state=None):
-        """
-        Generate spinodal decomposed phase distribution using Cahn-Hilliard equations available in `tostada.physics`.
-
-        Parameters
-        ----------
-        
-        D : float
-            Diffusion coefficient for the process. Tune this for different distributions in different dimensions.
-        
-        gamma : float
-            Controls the spatial width of the transition regions between different phases. Default: 0.5.
-
-        num_iter : int
-            Number of iterations to run the Cahn-Hilliard solver.
-        
-        dt : float
-            Time stepping resolution for each time iteration.
-
-        frame_iter : int
-            How frequently should the quantities be evaluated and saved. Keep this large for 3D as this may excessively slow down the simulation.
-
-        seed : int
-            Seed for random numbers for initialization. 
-
-        animate : bool
-            Whether an animated gif be created for time-evolution of phases. Default : False
-
-        binarize : bool
-            Whether the final distribution be binarized strictly to 0s and 1s. Default : False
-        
-        initial_state : ndarray
-            Initialization state. If not provided, assumes random state with given seed. Default : None
-
-        Returns
-        -------
-
-        tostada.PhaseDistribution object
-
-        """
-        
-
-        N = int(self.BoxSize[0]/self.resolution) # Number of pixels along each axes.
-        p = 0.5 * (self.volumefraction - 0.5) # Controls volume fraction: 0.5 + p/2 = solid fraction
-
-        ch = CahnHilliard(
-                        N=N, p = p, D = D, 
-                        gamma= gamma, num_iter = num_iter, 
-                        dt = dt, frame_iter = frame_iter, is_3D = self.is_3D, 
-                        resolution = self.resolution, seed=seed, initial_state=initial_state)
-        c_final = ch.solve()
-        
-        if (binarize==True):
-            phase = np.where(ch.c_final>0.5,1,0)
-        else:
-            phase = ch.c_final
-        X_final = PhaseDistribution(phase,resolution=self.resolution)
-        if (animate == True):
-            ch.animate()
-        
-        return X_final
-
-
-    def microstructure_from_pointdistribution(self, type, diameter, ax, ay=None, az=None,
+    def microstructure_from_pointdistribution(self, type, diameter, ax=None,
                                               is_periodic=False, noise=0,
                                               correlation_length=0, sdev=0.06):
         """
