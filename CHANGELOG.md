@@ -1,7 +1,14 @@
 # Changelog
 
+## 0.7.0 - 2026-12-03
+- Added 3D visualization methods for points and phases in Visualize accesible via view3D.
+- Added 3D support to Phaseobject_voronoi.
+- Fixed poisson generation for 3D.
+- Renamed Phaseobject_trivalent; Now Phaseobject_delaunay
+- Phaseobject_CVT now a wrapper around Phaseobject_voronoi. 
+
 ## 0.6.5 - 2026-12-01
-- - Added: 'square', 'diamond', 'triangle' and 'pentagon' pore shapes in Phaseobject, plus support for a user-supplied footprint array.
+- Added: 'square', 'diamond', 'triangle' and 'pentagon' pore shapes in Phaseobject, plus support for a user-supplied footprint array.
 
 ## 0.6.5 - 2026-12-01
 - Added percolation for 2D/3D phase distributions.

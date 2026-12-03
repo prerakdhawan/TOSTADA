@@ -253,63 +253,6 @@ class PhaseDistribution:
         print ('Morphology object created')
         return Mor
     
-    def get_resolution(self,scale_sem=1,test=False,binarized=True,vmin=100,vmax=160): 
-        """
-        Extract scale-bar from an SEM image. Once extracted, self.resolution is re-scaled accordingly. 
-        ! Caution: Still needs to be tested on more images.
-        scale_sem : length provided in the SEM image (convert to microns)
-        """
-        if (binarized==False):
-            contrast_enhanced_image = cv2.equalizeHist(self.image)
-            # Apply a fixed threshold
-            _, self.image = cv2.threshold(contrast_enhanced_image, vmin, vmax, cv2.THRESH_BINARY)
-
-        template_image_path = 'SEM_scalebar.PNG'
-        template_image = cv2.imread(template_image_path, cv2.IMREAD_GRAYSCALE)
-        contrast_enhanced_template = cv2.equalizeHist(template_image)
-        _, binary_template_image = cv2.threshold(contrast_enhanced_template, 100, 160, cv2.THRESH_BINARY)
-        # Perform template matching
-        result = cv2.matchTemplate(self.image, binary_template_image, cv2.TM_CCOEFF_NORMED)
-        # Get the location of the best match
-        min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
-
-        # Get the size of the template
-        template_height, template_width = template_image.shape
-        # Draw a bounding box around the detected scale bar
-        top_left = max_loc
-        #detected_image = cv2.cvtColor(self.image, cv2.COLOR_GRAY2BGR)
-#        edges = cv2.Canny(self.image[top_left[1]:top_left[1]+template_height,top_left[0]:top_left[0]+template_width],50,150,apertureSize=3) 
-        edges = cv2.Canny(self.image[-70:-10,10:200],50,150,apertureSize=3) #only views bottom-left of the image
-        # Apply HoughLinesP method to 
-        # to directly obtain line end points
-
-        lines = cv2.HoughLinesP(
-                    edges, # Input edge image
-                    1, # Distance resolution in pixels
-                    np.pi/180, # Angle resolution in radians
-                    threshold=20, # Min number of votes for valid line
-                    minLineLength=7, # Min allowed length of line
-                    maxLineGap=10 # Max allowed gap between line for joining them
-                    )
-        for line in lines:
-            _line = line.ravel()
-            dx = np.abs(_line[0]-_line[2])
-            dy = np.abs(_line[1]-_line[3])
-            if (dy==0):
-                template_width=dx+2
-                #print (dx)
-                x1,y1,x2,y2 = _line
-        if (test==True):
-            plt.imshow(self.image)
-            buffer=20
-            #plt.plot([top_left[0]+x1,top_left[0]+x2],[self.BoxSize[0]-y1,self.BoxSize[0]-y2],color='tab:red',linewidth=2)
-            plt.plot([10+x1,10+x2],[self.BoxSize[0]-y1+buffer,self.BoxSize[0]-y2+buffer],color='tab:red',linewidth=2)
-            plt.title('Scalebar length = {m} pixels'.format(m=template_width))
-            print ('topleft=',top_left)
-
-        self.resolution = scale_sem/template_width
-
-    
     def Spectraldensity(self,form_factor=True,window=None,alpha=0.1):
         """
         Spectral Density X(q) for the given 2D or 3D image along with its spatial frequencies.

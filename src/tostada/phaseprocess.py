@@ -17,8 +17,7 @@ class Phaseprocess:
     Create a phase definition for a given volume fraction, size, resolution in 2D/3D. 
     This can be used to create common phase distributions (tostada.PhaseDistribution) obtained from a point distribution (tostada.PointDistribution object)
     or one obtained from Gaussian random fields.
-    
-    TODO: Add microstructure obtained from Cahn-Hilliard equation 
+
     """
     def __init__(self, volumefraction,BoxSize,resolution,interpore_distance=None,is_3D=False):
         self.volumefraction = volumefraction

@@ -11,12 +11,15 @@ from matplotlib.patches import Circle
 from matplotlib.collections import PatchCollection
 import matplotlib.patches as Patch
 import matplotlib.cm as cm
+from skimage.measure import marching_cubes
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection  
+from matplotlib.colors import to_rgb   
 
 class Visualize:
     def __init__(self, distribution):
         self.distribution = distribution
 
-    def plot_distribution(self,ax=None,cmap='viridis',facecolor='tab:olive',**kwargs):
+    def plot_distribution(self,ax=None,cmap='viridis',facecolor='tab:olive',view3D=False,**kwargs):
         """
         Plots phase distribution or point-distribution (with fixed diameter). For 3D phase data, currently only plots a 2D slice. 
         For 3D point distribution, plot the 3D scattering data using pyvista or matplotlib's 3D tools.
@@ -30,16 +33,18 @@ class Visualize:
             Colormap for the phase distribution. Default: 'viridis'
         
         facecolor : matplotlib.colors, optional
-            Color of the discrete particles in point-distribution
+            Color of the discrete particles in point-distribution.
+        
+        view3D : bool, optional
+            For 3D points and phases. Creates a 3D visualization of the geometry. Uses marching cubes for phases. Default : False
         
         """
-        if ax is None:
+        if ax is None and not view3D:
             fig, ax = plt.subplots(figsize=(7, 7))
-            #self.fig, self.ax = plt.subplots(figsize=self.figsize)
         if isinstance(self.distribution, PointDistribution):
-            return self._plot_pointdistribution(ax,facecolor,**kwargs)
+            return self._plot_pointdistribution(ax,facecolor,view3D=view3D,**kwargs)
         elif isinstance(self.distribution, PhaseDistribution):
-            return self._plot_phasedistribution(ax,cmap=cmap,**kwargs)
+            return self._plot_phasedistribution(ax,cmap=cmap,view3D=view3D,**kwargs)
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
     
@@ -87,7 +92,11 @@ class Visualize:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
 
     def _plot_pointdistribution(self,ax,facecolor,**kwargs):
-
+        view3D = kwargs.pop('view3D', False)
+        ndim = getattr(self.distribution, 'ndim', self.distribution.positions.shape[1])
+        if view3D:
+            if (ndim == 3):
+                return self._plot_points_3D(ax, facecolor, **kwargs)
         ax.scatter(self.distribution.positions[:,0], self.distribution.positions[:,1],**kwargs)
 
         patches = [Circle((xi, yi), radius=self.distribution.diameter/2) for xi, yi in zip(self.distribution.positions[:,0], self.distribution.positions[:,1])]
@@ -104,19 +113,187 @@ class Visualize:
     def _plot_phasedistribution(self,ax,cmap,**kwargs):
         "Check for 3D"
         interpolation = kwargs.get('interpolation','nearest')
+        view3D = kwargs.get('view3D', False)
+        if view3D:
+            if (self.distribution.ndim == 3):
+                return self._plot_phase_isosurface(ax, **kwargs)
         if (self.distribution.ndim==2):
             cax = ax.imshow(self.distribution.image.T/np.max(self.distribution.image), origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Ly],cmap = cmap,interpolation=interpolation)
         else:
-            print ('3D Data. Plotting for z={z0} slice'.format(z0=self.distribution.Lz//2))
-            cax = ax.imshow(self.distribution.image[:,:,self.distribution.BoxSize[2]//2].T/np.max(self.distribution.image),
+            z0 = kwargs.get('z0',self.distribution.Lz//2)
+            print ('3D Data. Plotting for z={z0} slice'.format(z0=z0))
+            cax = ax.imshow(self.distribution.image[:,:,np.int32(z0/self.distribution.resolution)].T/np.max(self.distribution.image),
                             aspect='auto', origin='lower',
-                            extent=[0,self.distribution.Lx,0,self.distribution.Lz], cmap=cmap,interpolation=interpolation)
+                            extent=[0,self.distribution.Lx,0,self.distribution.Ly], cmap=cmap,interpolation=interpolation)
         ax.figure.colorbar(cax,ax=ax)
         ax.set_title('Phase Distribution')
         ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
         ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
         ax.figure.tight_layout()
+        return ax
+    
+    @staticmethod
+    def _unit_sphere_quads(n_theta=10, n_phi=20):
+        """
+        Quadrilateral faces of a unit sphere centred at the origin, as an array of shape (n_theta*n_phi, 4, 3). Built once and reused for every particle.
+        """
+        theta = np.linspace(0.0, np.pi,       n_theta + 1)
+        phi   = np.linspace(0.0, 2.0*np.pi,   n_phi   + 1)
+        T, P  = np.meshgrid(theta, phi, indexing='ij')
+        pts = np.stack([np.sin(T)*np.cos(P),np.sin(T)*np.sin(P),np.cos(T)], axis=-1)
+        quads = np.stack([pts[:-1, :-1], pts[1:, :-1],pts[1:,  1: ], pts[:-1, 1: ]], axis=2)
+        return quads.reshape(-1, 4, 3)
+
+    @staticmethod
+    def _ensure_axes3d(ax=None, figsize=(8, 8)):
+        """
+        Returns an Axes3D. Creates one if ax is None; if ax is a plain 2D axes it is replaced in place (same subplot slot) 
+        so that combining with other subplots still works. A 3D axes is passed through untouched.
+        """
+        if ax is None:
+            fig = plt.figure(figsize=figsize)
+            return fig.add_subplot(1, 1, 1, projection='3d')
+        if getattr(ax, 'name', None) == '3d':
+            return ax
+        fig = ax.figure
+        ss  = ax.get_subplotspec() if hasattr(ax, 'get_subplotspec') else None
+        pos = ax.get_position()
+        fig.delaxes(ax)
+        return fig.add_subplot(ss, projection='3d') if ss is not None \
+               else fig.add_axes(pos, projection='3d')
+    
+    def _plot_phase_isosurface(self, ax=None, **kwargs):
+        """
+        Renders the interface of a 3D PhaseDistribution as a triangulated isosurface obtained by marching cubes. Called from plot_distribution(view3D=True).
+
+        Parameters (all optional, passed through **kwargs)
+        ----------
+        level : float
+            Iso-value of the surface. Default : midpoint between image min and max, i.e. 0.5 for a binary (0/1) phase field.
+        step_size : int
+            Marching-cubes stride. Larger = coarser mesh, much faster. Default : 3
+        color, edgecolor, alpha, shade, lw : matplotlib surface styling
+        box_aspect : list of 3 floats
+            Default : physical box (Lx, Ly, Lz), so the render is not distorted. Pass [1,1,1] to force a cube.
+        """
+        save_mesh = kwargs.get('save_mesh',False)
+        img = np.asarray(self.distribution.image, dtype=np.float32)
+        level     = kwargs.get('level', 0.5*(float(img.min()) + float(img.max())))
+        step_size = kwargs.get('step_size', 3)
+        res       = self.distribution.resolution
+        spacing   = kwargs.get('spacing', (res, res, res))
+        # marching_cubes raises a cryptic error on a single-phase volume : catch it early
+        if not (img.min() < level < img.max()):
+            raise ValueError('No isosurface at level={l} : image range is [{a}, {b}].'.format(
+                              l=level, a=img.min(), b=img.max()))
+        verts, faces, normals, values = marching_cubes(img, level=level,spacing=spacing,step_size=step_size)
+        ax = self._ensure_axes3d(ax, figsize=kwargs.get('figsize', (8, 8)))
+        ax.plot_trisurf(verts[:, 0], verts[:, 1], faces, verts[:, 2],
+                        color     = kwargs.get('color', 'grey'),
+                        edgecolor = kwargs.get('edgecolor', 'none'),
+                        alpha     = kwargs.get('alpha', 1),
+                        shade     = kwargs.get('shade', True),
+                        lw        = kwargs.get('lw', 0))
+
+        ax.set_xlim(0, self.distribution.Lx)
+        ax.set_ylim(0, self.distribution.Ly)
+        ax.set_zlim(0, self.distribution.Lz)
+        ax.set_box_aspect(kwargs.get('box_aspect',[self.distribution.Lx, self.distribution.Ly, self.distribution.Lz]))
+        ax.set_title('Phase Distribution (isosurface, level={l})'.format(l=np.around(level, 3)))
+        ax.set_xlabel('X ($\\mathrm{\\mu}$m)', fontsize=13)
+        ax.set_ylabel('Y ($\\mathrm{\\mu}$m)', fontsize=13)
+        ax.set_zlabel('Z ($\\mathrm{\\mu}$m)', fontsize=13)
+        # stash the mesh : useful later for STL / mesh-based solver export
+        if save_mesh:
+            print ('mesh available at self.mesh')
+            self.mesh = (verts, faces, normals, values) 
+        return ax
+
+    def _plot_points_3D(self, ax, facecolor, **kwargs):
+        """
+        Renders a 3D PointDistribution as true spheres of the physical particle diameter. Called from plot_distribution(view3D=True).
+
+        Parameters (all optional, passed through **kwargs)
+        ----------
+        render : {'auto','spheres','scatter'}
+            'spheres' = true geometry (exact, heavier). 'scatter' = point markers
+            (fast, size only approximate). 'auto' falls back to 'scatter' above ~400k faces. Default : 'auto'
+        n_theta, n_phi : int
+            Sphere tessellation. Default : 10, 20 (= 200 faces per particle).
+        color_by : array_like of length N
+            Per-particle scalar (e.g. a Minkowski metric) mapped through `cmap`.
+        cmap, vmin, vmax : colour mapping for `color_by`
+        shade : bool
+            Lambertian shading of the spheres. Default : True
+        alpha, edgecolor, lw, box_aspect, figsize : styling
+        """
+        pos = np.asarray(self.distribution.positions, dtype=float)
+        if (pos.shape[1] < 3):
+            raise ValueError('positions are not 3D : got shape {s}.'.format(s=pos.shape))
+        N = pos.shape[0]
+        diam  = getattr(self.distribution, 'diameters', None)
+        radii = (np.full(N, self.distribution.diameter/2.0) if diam is None
+                 else np.asarray(diam, dtype=float).reshape(N)/2.0)
+
+        n_theta = kwargs.get('n_theta', 10)
+        n_phi   = kwargs.get('n_phi',   20)
+        render  = kwargs.get('render', 'auto')
+        if (render == 'auto'):
+            render = 'spheres' if (N*n_theta*n_phi <= 400000) else 'scatter'
+
+        # per-particle base colour
+        color_by = kwargs.get('color_by', None)
+        if color_by is not None:
+            cmap  = plt.get_cmap(kwargs.get('cmap', 'turbo'))
+            cvals = np.asarray(color_by, dtype=float).reshape(N)
+            norm  = plt.Normalize(vmin=kwargs.get('vmin', np.min(cvals)),
+                                  vmax=kwargs.get('vmax', np.max(cvals)))
+            base_rgb = cmap(norm(cvals))[:, :3]
+        else:
+            base_rgb = np.tile(np.asarray(to_rgb(facecolor)), (N, 1))
+
+        ax = self._ensure_axes3d(ax, figsize=kwargs.get('figsize', (8, 8)))
+
+        if (render == 'spheres'):
+            unit  = self._unit_sphere_quads(n_theta, n_phi)
+            M     = unit.shape[0]
+            quads = (pos[:, None, None, :] + radii[:, None, None, None]*unit[None, :, :, :])
+            quads = quads.reshape(-1, 4, 3)
+            if kwargs.get('shade', True):
+                light  = np.asarray(kwargs.get('light_dir', (0.3, 0.3, 1.0)), dtype=float)
+                light /= np.linalg.norm(light)
+                fn     = unit.mean(axis=1)
+                fn    /= np.linalg.norm(fn, axis=1, keepdims=True) 
+                ambient = kwargs.get('ambient', 0.45)
+                shade   = ambient + (1.0 - ambient)*np.clip(fn @ light, 0.0, 1.0)
+            else:
+                shade = np.ones(M)
+
+            rgb = np.clip((base_rgb[:, None, :]*shade[None, :, None]).reshape(-1, 3), 0.0, 1.0)
+
+            coll = Poly3DCollection(quads, facecolors=rgb,
+                                    edgecolor  = kwargs.get('edgecolor', 'none'),
+                                    linewidths = kwargs.get('lw', 0),
+                                    alpha      = kwargs.get('alpha', None))
+            ax.add_collection3d(coll)
+        else:
+            ax.scatter(pos[:,0], pos[:,1], pos[:,2],
+                       s=kwargs.get('s', 20), c=base_rgb,
+                       depthshade=kwargs.get('shade', True))
+
+        Lx = getattr(self.distribution, 'Lx', pos[:,0].max())
+        Ly = getattr(self.distribution, 'Ly', pos[:,1].max())
+        Lz = getattr(self.distribution, 'Lz', pos[:,2].max())
+        ax.set_xlim(-self.distribution.BoxSize[0]/2, self.distribution.BoxSize[0]/2)
+        ax.set_ylim(-self.distribution.BoxSize[1]/2, self.distribution.BoxSize[1]/2)
+        ax.set_zlim(-self.distribution.BoxSize[2]/2, self.distribution.BoxSize[2]/2)
+        ax.set_box_aspect(kwargs.get('box_aspect', [Lx, Ly, Lz]))
+        ax.set_title('Point Distribution (3D), N = {n}, mean interparticle distance = {D}'.format(
+                      n=N, D=np.around(getattr(self.distribution, 'dmean', np.nan), 3)))
+        ax.set_xlabel('X ($\\mathrm{\\mu}$m)', fontsize=13)
+        ax.set_ylabel('Y ($\\mathrm{\\mu}$m)', fontsize=13)
+        ax.set_zlabel('Z ($\\mathrm{\\mu}$m)', fontsize=13)
         return ax
     
     def _plot_spectraldensity(self,ax,kmax,
