@@ -525,6 +525,67 @@ class PhaseDistribution:
             loc = fftconvolve(im, kern, mode='valid') / kern.sum()
             out.append(loc.var())
         return np.c_[np.atleast_1d(R_list), out]
+    
+    def chord_length(self, phase_ind=0, axis=None):
+        r"""
+        Chord lengths of `phase` measured along lines parallel to each axis.
+        The mean chord length is tied to the specific surface :math:`s`:
+        :math:`\bar{\ell} = \pi \phi / s` in 2D and :math:`4 \phi / s` in 3D, which makes it an independent check on any surface-area estimate. 
+        Returning per-axis lists also exposes anisotropy, which direction-averaged descriptors cannot.
+    
+        Parameters
+        ----------
+        phase_ind : int, default: ``0``
+            Value identifying the phase to analyse. 0 is the pore phase by convention.
+        axis : int, optional
+            Restrict to one axis. If None, all axes are returned.
+    
+        Returns
+        -------
+        ndarray
+            1D array of chord lengths in physical units along each axes.
+        """
+        def _runs(line, val):
+            m = np.concatenate(([False], line == val, [False]))
+            d = np.diff(m.astype(np.int8))
+            return np.flatnonzero(d == -1) - np.flatnonzero(d == 1)
+        res = np.broadcast_to(np.asarray(self.resolution, float), (self.ndim,))
+        axes = range(self.ndim) if axis is None else [axis]
+        out = []
+        for ax in axes:
+            arr = np.moveaxis(self.image, ax, -1).reshape(-1, self.BoxSize[ax])
+            out.append(np.concatenate([_runs(row, phase_ind) for row in arr])*res[ax])
+        mean_chord = np.array([c.mean() for c in out])
+        print ('mean chord length = {c}'.format(c=mean_chord))
+        return out[0] if axis is not None else out
+    
+    def lineal_path(self, phase_ind, r_max=None):
+        r"""
+        Lineal-path function :math:`L(r)`: the probability that a line segment of length
+        :math:`r`, placed at random, lies entirely inside `phase`.
+    
+        Measures linear connectivity, which two-point statistics miss: two media can share
+        an :math:`S_2(r)` and differ completely in whether a phase is connected.
+    
+        Parameters
+        ----------
+        phase_ind : int, default: ``0``
+            Value identifying the phase to analyse. 0 is the pore phase by convention.
+        r_max : float, optional
+            Largest segment length. Defaults to the longest chord present.
+    
+        Returns
+        -------
+        ndarray of shape ``(N, 2)``
+            Column 0 is :math:`r`, column 1 is :math:`L(r)` normalised to :math:`L(0) = 1`.
+        """
+        res = float(np.min(np.broadcast_to(np.asarray(self.resolution, float), (self.ndim,))))
+        cl = self.chord_length(phase_ind=phase_ind)
+        allc = np.concatenate(cl)/res
+        kmax = int(allc.max()) if r_max is None else int(round(r_max/res))
+        ks = np.arange(0, kmax+1)
+        num = np.array([np.sum(np.clip(allc - k + 1, 0, None)) for k in ks])
+        return np.c_[ks*res, num/num[0]]
 
     def remove_plane(self):
         """
