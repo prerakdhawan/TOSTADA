@@ -3,7 +3,7 @@ import autograd.numpy as np
 import scipy as sp
 from tostada.Statistics import RSA_distribution_function,Sq_analytic
 from tostada.Optimization import Optimization
-import os
+import warnings
 from scipy.stats import binned_statistic,norm,cauchy,halfnorm
 
 class Pointprocess:
@@ -17,16 +17,28 @@ class Pointprocess:
         self.ax = ax
         self.ay = ay if ay is not None else ax
         self.az = az if az is not None else ax
-        self.is_3D = is_3D
-        self.BoxSize = BoxSize
+        self.is_3D = bool(is_3D)
         self.ndim = 2*np.logical_not(self.is_3D) + 3*self.is_3D
-        if (np.isscalar(self.BoxSize)==True):
-            self.BoxSize = [self.BoxSize,self.BoxSize,self.is_3D*self.BoxSize]
+        self.BoxSize = self._normalize_boxsize(BoxSize)
         self.diameter = diameter
         self.particle_density = 1/np.power(self.ax,self.ndim) 
+        self.volume = (self.BoxSize[0] * self.BoxSize[1]* (self.BoxSize[2] if self.is_3D else 1.0))
         self.estimated_particles = int(self.particle_density * (self.BoxSize[0]*self.BoxSize[1]*self.BoxSize[2]**self.is_3D) )
-        #if (np.mod(self.BoxSize/self.ax,2)!=0):
-        #    self.BoxSize = int((self.BoxSize/self.ax)+1)*self.ax
+
+    def _normalize_boxsize(self, BoxSize):
+        """Return BoxSize as [Lx, Ly, Lz]. Lz is 0.0 in 2D."""
+        L = np.atleast_1d(np.asarray(BoxSize, dtype=float)).ravel()
+        if L.size == 1:
+            return [L[0], L[0], L[0]*self.is_3D]
+        if L.size == 2:
+            if self.is_3D:
+                raise ValueError("BoxSize has 2 entries but is_3D=True. Pass a scalar (cubic box) or [Lx, Ly, Lz].")
+            return [L[0], L[1], 0.0]
+        if L.size == 3:
+            if not self.is_3D and L[2] != 0.0:
+                warnings.warn("Lz ignored because is_3D=False.", stacklevel=2)
+            return [L[0], L[1], L[2]*self.is_3D]
+        raise ValueError(f"BoxSize must have 1, 2 or 3 entries, got {L.size}.") 
     
     def poisson(self,seed=None,is_periodic=True):
         """
