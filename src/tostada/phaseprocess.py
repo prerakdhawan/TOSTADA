@@ -19,9 +19,9 @@ class Phaseprocess:
     or one obtained from Gaussian random fields.
 
     """
-    def __init__(self, volumefraction,BoxSize,resolution,interpore_distance=None,is_3D=False):
+    def __init__(self, volumefraction,BoxSize,resolution,characteristic_length=None,is_3D=False):
         self.volumefraction = volumefraction
-        self.interpore_distance = interpore_distance
+        self.characteristic_length = characteristic_length
         self.is_3D = is_3D
         self.BoxSize = BoxSize
         self.resolution = resolution
@@ -45,7 +45,7 @@ class Phaseprocess:
 
         PhaseDistribution object
         """
-        correlation_length=self.interpore_distance
+        correlation_length=self.characteristic_length
         image = grf.generate_grf(self.BoxSize,self.resolution,correlation_length,params,is_3D=self.is_3D,options=options)
         if (binarize):
             image = np.where(image>-norm.ppf(self.volumefraction),1,0)
@@ -217,7 +217,7 @@ class Phaseprocess:
         N = int(self.BoxSize[0]/self.resolution)
         phase_field = PhaseField(N = N, p = 1 - 2*self.volumefraction, D = D, num_iter = num_iter, dt=dt, frame_iter = frame_iter, is_3D = self.is_3D, resolution = self.resolution, seed=seed, initial_state = initial_state)
         phase_field.solve(additional_mufunc=additional_mufunc, additional_func=additional_func,
-                        compute_hyperuniformity=compute_hyperuniformity,target_dmean = self.interpore_distance, *args,**kwargs)
+                        compute_hyperuniformity=compute_hyperuniformity,target_dmean = self.characteristic_length, *args,**kwargs)
         return phase_field.final_state
 
     def poisson(self):
@@ -255,9 +255,9 @@ class Phaseprocess:
 
         """
         p = 0.5 * (self.volumefraction - 0.5)
-        if q0 is None and self.interpore_distance is None:
+        if q0 is None and self.characteristic_length is None:
             raise ValueError("Both q0 and inter-feature distance cannot be undefined.")
-        q0 = 2*np.pi/self.interpore_distance if q0 is None else q0
+        q0 = 2*np.pi/self.characteristic_length if q0 is None else q0
         L = np.array(self.BoxSize)
         shape = np.int32(L/self.resolution)
         if dq is None:
@@ -293,7 +293,7 @@ class Phaseprocess:
         Parameters
         ----------
         q0 : float
-            Wave number of the first shell, in 1/(unit of BoxSize). If None, uses the 2pi / interpore distance
+            Wave number of the first shell, in 1/(unit of BoxSize). If None, uses the 2pi / characteristic_length
         symmetry : str
             Key of LATTICE_MODES: 'hexagonal', 'square', 'decagonal', 'dodecagonal'.
         mean, amp : float
@@ -326,9 +326,9 @@ class Phaseprocess:
         PhaseDistribution
         
         """
-        if q0 is None and self.interpore_distance is None:
+        if q0 is None and self.characteristic_length is None:
             raise ValueError("Both q0 and inter-feature distance cannot be undefined.")
-        q0 = 2*np.pi/self.interpore_distance if q0 is None else q0
+        q0 = 2*np.pi/self.characteristic_length if q0 is None else q0
         if self.is_3D:
             raise NotImplementedError("mode_expansion_microstructure is 2D only for now")
         n_fold, shells = self.LATTICE_MODES[symmetry]
