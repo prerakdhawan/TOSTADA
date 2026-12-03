@@ -52,8 +52,7 @@ class Phaseprocess:
         return PhaseDistribution(image,self.resolution)
 
     def microstructure_from_pointdistribution(self, type, diameter, ax=None,
-                                              is_periodic=False, noise=0,
-                                              correlation_length=0, sdev=0.06):
+                                              is_periodic=False, correlation_length=0, shape=None, is_porous=True,**kwargs):
         """
         Generate a two-phase heterogeneous media from a pre-defined point-distribution in 2D/3D. 
         Replaces the point-distribution with identical objects or pores with well-defined statistical properties accesible via tostada.PhaseDistribution.
@@ -65,43 +64,119 @@ class Phaseprocess:
                 'perturbed-rect': Perturbed rectangular lattice
                 'perturbed-hex' : Perturbed hexagonal lattice
                 'rsa' : Random Sequential Adsorption process
+                'poisson' : Poissonian process. Used in Boolean overlapping discs/spheres
+        
+        ax : float
+            Mean inter-object or inter-pore distance between objects/pores. If None, uses self.characteristic_length 
         
         diameter : float
             Diameter of the object/pore
-        
-        ax : float
-            Mean inter-object or inter-pore distance between objects/pores along x-direction.
-
-        ay : float : optional
-            Mean inter-object or inter-pore distance between objects/pores along y-direction. If None, ay=ax (2D)
-
-        az : float : optional
-            Mean inter-object or inter-pore distance between objects/pores along z-direction. If None, chooses az based on self.is_3D
-        
+                
         is_periodic : Bool : optional
             Boundary condition for the phase distribution. If False, avoids any pores/objects within a distance of 'ax' from the boundary. 
             If True, creates periodic-boundaries.
+        
+        shape : str or numpy.ndarray, optional
+            Shape of the objects/pores. If None, the pores/object are spheres in 3D and disks in 2D.
+            'square' and 'diamond' work in both 2D and 3D (cube and octahedron respectively).
+            'triangle', 'pentagon' and 'hexagon' are 2D only.
+            A boolean array may also be passed and is used directly as the footprint,
+            in which case ``diameter`` sets only the boundary padding.
+        
+        is_porous : bool, optional
+            Whether the distribution is collection of objects in the phase or collection of pores. Default : pores
+        
+        kwargs
+        ------
+
+        ay : float : optional
+            Only used in lattice definitions. Inter-object/inter-pore distance for periodic distributions. If None, ay=ax (2D). 
+
+        az : float : optional
+            Only used in lattice definitions. Inter-object/inter-pore distance for periodic distributions. If None, az=ax (3D) if self.is_3D else None
 
         noise : float : optional
             Un-correlated noise to each point in 2D/3D. Only used in lattice definitions and hence normalized to lattice constant. Default: 0
         
-        correlation_length : float : optional
-            Length of the correlated noise. Only used in lattice definitions and hence normalized to lattice constant. Default: 0
-        
         sdev : float : optional
             Standard deviation of the histogram used in the RSA process. Default: 0.06 microns.
-        """
 
+        correlation_length : float : optional
+            Length of the correlated noise. Only used in lattice definitions and hence normalized to lattice constant. Default: 0
+
+        Returns
+        -------
+        PhaseDistribution object
+        
+        """
+        ax = self.characteristic_length if ax is None else ax
+        if (ax is None and self.characteristic_length is None):
+            raise ValueError("Both interfeature distance and ax cannot be undefined.")
+        ay=kwargs.get('ay',None)
+        az=kwargs.get('az',None)
+        noise = kwargs.get('noise',0.0)
         point_process = Pointprocess(BoxSize=self.BoxSize,diameter=diameter,ax=ax,ay=ay,az=az, is_3D=self.is_3D)
         if (type=='perturbed-rect'):
             point_dist = point_process.rect_lattice(noise=noise,correlation_length=correlation_length)
         elif (type=='perturbed-hex'):
-            point_dist = point_process.hex_lattice(noise=noise)
+            point_dist = point_process.hex_lattice(noise=noise,stacking=kwargs.get('stacking',"ABA"))
         elif (type=='rsa'):
-            point_dist = point_process.RandomSequentialAdsorption(sdev_histo=sdev)
+            point_dist = point_process.RandomSequentialAdsorption(sdev_histo=kwargs.get('sdev_histo',self.characteristic_length/10))
+        elif (type=='poisson'):
+            point_dist = point_process.poisson()
+        mode = 'periodic' if is_periodic else None
+        phase = point_dist.Phaseobject(self.resolution,shape=shape,mode = mode) 
+        if (is_porous==False):
+            phase.invert_phases()
+        return phase
 
-        image = point_dist.Phaseobject(self.resolution,shapes='circle',is_periodic=is_periodic) #currently only supports circular 
-        return PhaseDistribution(image,self.resolution)
+    def boolean_spheres(self,diameter,is_periodic=True,is_porous=False):
+        """
+        Boolean overlapping spheres in 3D: has closed-form statistics, useful for validating new descriptors.
+        
+        Parameters
+        ----------
+        diameter : float
+            Diameter of the object/pore
+        
+        is_periodic : Bool : optional
+            Boundary condition for the phase distribution. If False, avoids any pores/objects within a distance of 'self.characteristic_length' from the boundary.  If True, creates periodic-boundaries.
+        
+        is_porous : bool, optional
+            Whether the distribution is collection of objects in the phase or collection of pores. Default : spheres (3D)
+        
+        Returns
+        -------
+
+        PhaseDistribution object
+
+        """
+        phase = self.microstructure_from_pointdistribution(type='poisson',diameter=diameter,is_periodic=is_periodic,is_porous=is_porous)
+        return phase
+    
+    def boolean_discs(self,diameter,is_periodic=True,is_porous=False):
+        """
+        Boolean overlapping discs in 2D: has closed-form statistics, useful for validating new descriptors.
+        
+        Parameters
+        ----------
+        diameter : float
+            Diameter of the object/pore
+        
+        is_periodic : Bool : optional
+            Boundary condition for the phase distribution. If False, avoids any pores/objects within a distance of 'self.characteristic_length' from the boundary.  If True, creates periodic-boundaries.
+        
+        is_porous : bool, optional
+            Whether the distribution is collection of objects in the phase or collection of pores. Default : dics (2D)
+        
+        Returns
+        -------
+
+        PhaseDistribution object
+
+        """
+        phase = self.microstructure_from_pointdistribution(type='poisson',diameter=diameter,is_periodic=is_periodic,is_porous=is_porous)
+        return phase
 
     def phasefield_microstructure(self, model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic'], 
                                 r = -0.5, q0=1, D = None, dt = None, num_iter = None, 
