@@ -168,15 +168,20 @@ class Pointprocess:
             pointconfig = PointDistribution(coords[~out],self.diameter,self.BoxSize)
         return pointconfig
 
-    def hex_lattice(self, noise=0,is_periodic=False):
+    def hex_lattice(self, noise=0,is_periodic=False,stacking="ABA"):
         """
-        Pertubed hexagonal lattice in 2D. Currently only uses uncorrelated noise. Returns a PointDistribution object for further analysis.
+        Pertubed hexagonal lattice in 2D/3D. Currently only uses uncorrelated noise. Returns a PointDistribution object for further analysis.
         
         Parameters
         ----------
         noise : float
             Un-correlated perturbations. Normalized to lattice constants.        
-
+        
+        stacking : {"ABA", "AAA", "ABC"}
+                    3D only; ignored when self.is_3D is False. 
+                    "ABA" : hcp (layer spacing fixed by geometry), 
+                    "AAA" : columnar / hexagonally packed cylinders (layer spacing = self.az), 
+                    "ABC" : fcc along [111].
         Returns
         -------
         PointDistribution object 
@@ -188,32 +193,55 @@ class Pointprocess:
         cols = int(np.ceil(self.BoxSize[0] / spacing))
         rows = int(np.ceil(self.BoxSize[1] / (spacing * np.sqrt(3) / 2)))
 
-        # Create meshgrid for even and odd rows
         x_even = np.arange(0, cols * spacing, spacing)
         x_odd = x_even + spacing / 2
         y = np.arange(0, rows * spacing * np.sqrt(3) / 2, spacing * np.sqrt(3) / 2)
-        #y = y[:-1]
-        # Generate grid points
+
         x_even_grid, y_even_grid = np.meshgrid(x_even, y[::2])
         x_odd_grid, y_odd_grid = np.meshgrid(x_odd, y[1::2])
 
-        # Flatten and concatenate the grids
-        x_coords = np.concatenate([x_even_grid.flatten(), x_odd_grid.flatten()]) 
-        y_coords = np.concatenate([y_even_grid.flatten(), y_odd_grid.flatten()]) 
-        particle_num = int(len(x_coords))
-        # Combine x and y coordinates into a single array
-        coords = np.column_stack((x_coords + np.random.uniform(low=-noise*(spacing/2),high=noise*(spacing/2),size=particle_num) , 
-                                  y_coords + np.random.uniform(low=-noise*(spacing/2),high=noise*(spacing/2),size=particle_num) ))
-
-        # Filter points within the given width and height
-        if (is_periodic==True):
-            coords = np.c_[coords[:,0],coords[:,1],np.zeros(coords[:,0].shape[0])] #- (self.BoxSize/2)
-            pointconfig = PointDistribution(np.mod(coords,self.BoxSize[0]) - np.array(self.BoxSize)/2,self.diameter,self.BoxSize)
+        x_coords = np.concatenate([x_even_grid.flatten(), x_odd_grid.flatten()])
+        y_coords = np.concatenate([y_even_grid.flatten(), y_odd_grid.flatten()])
+        if self.is_3D:
+            if stacking == "AAA": 
+                dz = self.az
+                shifts = [(0.0, 0.0)]
+            elif stacking == "ABA":
+                dz = spacing * np.sqrt(2/3)        # hcp: c/2, set by geometry
+                shifts = [(0.0, 0.0),(spacing/2, spacing*np.sqrt(3)/6)]
+            elif stacking == "ABC":
+                dz = spacing * np.sqrt(2/3)        # fcc viewed along [111]
+                shifts = [(0.0, 0.0),(spacing/2, spacing*np.sqrt(3)/6),(0.0, spacing*np.sqrt(3)/3)]
+            else:
+                raise ValueError(f"stacking must be 'ABA', 'AAA' or 'ABC', got {stacking!r}.")
+            layers = max(int(np.ceil(self.BoxSize[2] / dz)), 1)
+            xs, ys, zs = [], [], []
+            for k in range(layers):
+                sx, sy = shifts[k % len(shifts)]
+                xs.append(x_coords + sx)
+                ys.append(y_coords + sy)
+                zs.append(np.full(x_coords.shape, k * dz))
+            x_coords = np.concatenate(xs)
+            y_coords = np.concatenate(ys)
+            z_coords = np.concatenate(zs)
         else:
-            coords = coords[(coords[:, 0] < self.BoxSize[0]) & (coords[:, 1] < self.BoxSize[1] )]
-            coords = np.c_[coords[:,0],coords[:,1],np.zeros(coords[:,0].shape[0])] #- (self.BoxSize/2)
-            pointconfig = PointDistribution(coords - np.array(self.BoxSize)/2,self.diameter,[self.BoxSize[0],self.BoxSize[1] ,0 ])
-        #pointconfig = PointDistribution(coords,self.diameter,[self.BoxSize, (np.max(coords[:,1]-np.min(coords[:,1]))) * np.sqrt(3) / 2  ])
+            z_coords = np.zeros_like(x_coords)
+        particle_num = int(len(x_coords))
+        jit = np.random.uniform(-noise*spacing/2, noise*spacing/2,size=(particle_num, 3))  
+        jit[:, 2] *= self.is_3D
+        coords = np.column_stack((x_coords, y_coords, z_coords)) + jit
+        box = np.array([self.BoxSize[0], self.BoxSize[1],
+                        self.BoxSize[2] if self.is_3D else 1.0])
+        if (is_periodic == True):
+            coords = np.mod(coords, box)
+            pointconfig = PointDistribution(coords - np.array(self.BoxSize)/2,self.diameter, self.BoxSize)
+        else:
+            keep = (coords[:, 0] < self.BoxSize[0]) & (coords[:, 1] < self.BoxSize[1]) 
+            if self.is_3D:
+                keep &= (coords[:, 2] < self.BoxSize[2])
+            coords = coords[keep]
+            pointconfig = PointDistribution(
+                coords - np.array(self.BoxSize)/2, self.diameter,[self.BoxSize[0], self.BoxSize[1], self.BoxSize[2]*self.is_3D])
         return pointconfig
     
     def fourier_dual_ocp(self,q_f=None,init_state=None,**kwargs):
