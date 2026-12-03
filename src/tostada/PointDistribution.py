@@ -1215,54 +1215,26 @@ class PointDistribution:
         self.positions = pts
         return None
 
-    def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None,output=True):
+    def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None, output=True):
         """
-        Creates 2D phase distribution using Centroidal Voronoi Tessellation (CVT).
-        Uses Voronoi vertices (trihedral coordination) like in the literature.
+        Creates a phase distribution from a Centroidal Voronoi Tessellation: the points are relaxed with Lloyd's algorithm and the resulting Voronoi network is dilated.
+        Equivalent to ``Phaseobject_voronoi`` on a Lloyd-relaxed point set.
+
+        Parameters
+        ----------
+        resolution : float
+            Resolution of each pixel in microns.
+        rad : int, optional
+            Side of the dilation footprint (controls wall thickness).
+        n_lloyd : int, optional
+            Number of Lloyd relaxation iterations.
+        boundary_mask : int, optional
+            Masking of boundary region.
         """
-        # --- Step 1: Lloyd relaxation ---
-        pts = self.tessellate()[:,:2]
-        relaxed_pts = self.lloyd_relaxation(pts, n_iter=n_lloyd)
-
-        # --- Step 2: Voronoi from relaxed points ---
-        vor = Voronoi(relaxed_pts)
-        padding = int(1.0/resolution)*resolution
-        resolution = (padding+self.BoxSize[0]+padding)/((padding+self.BoxSize[0]+padding)//resolution)
-        x_min, x_max = - self.BoxSize[0]/2 - padding, self.BoxSize[0]/2 + padding
-        y_min, y_max = - self.BoxSize[1]/2 - padding, self.BoxSize[1]/2 + padding
-
-        # --- Step 3: Draw Voronoi edges (between vertices) ---
-        psi = np.zeros([int((x_max-x_min)/resolution),
-                        int((y_max-y_min)/resolution)], dtype=bool)
-
-        for vpair in vor.ridge_vertices:
-            if -1 in vpair:
-                continue  # skip infinite
-            v0, v1 = vor.vertices[vpair[0]], vor.vertices[vpair[1]]
-            if (x_min <= v0[0] <= x_max and y_min <= v0[1] <= y_max and
-                x_min <= v1[0] <= x_max and y_min <= v1[1] <= y_max):
-                p0 = np.int64((v0 - [x_min, y_min]) / resolution)
-                p1 = np.int64((v1 - [x_min, y_min]) / resolution)
-                rr, cc = line(p0[0], p0[1], p1[0], p1[1])
-                psi[rr, cc] = 1
-
-        # --- Step 4: Dilate walls ---
-        psi = binary_dilation(psi, footprint=np.ones((rad, rad)))
-
-        # --- Step 5: Crop to central box ---
-        clipped_phase = psi[int(padding/resolution):-int(padding/resolution),
-                            int(padding/resolution):-int(padding/resolution)]
-
-        if boundary_mask is not None:
-            clipped_phase[:boundary_mask,:] = 1
-            clipped_phase[-boundary_mask:,:] = 1
-            clipped_phase[:,:boundary_mask] = 1
-            clipped_phase[:,-boundary_mask:] = 1
-
-        Phase = PhaseDistribution(clipped_phase, resolution=self.BoxSize[0]/clipped_phase.shape[0])
-        if (output==True):
-            print ('Volume fraction of generated phase = {v} with resolution = {r}'.format(v=Phase.volumefraction,r=Phase.resolution))
-        return Phase
+        relaxed = PointDistribution(self.lloyd_relaxation(n_iter=n_lloyd),
+                                    diameter=self.diameter, BoxSize=self.BoxSize)
+        return relaxed.Phaseobject_voronoi(resolution, rad=rad,
+                                           boundary_mask=boundary_mask, output=output)
 
     def SpectralDensity(self):
         """
