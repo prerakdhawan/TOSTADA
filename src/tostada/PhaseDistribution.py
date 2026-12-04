@@ -1,11 +1,10 @@
-import cv2
 import autograd.numpy as np
 from skimage import filters, measure,draw
 from skimage.color import rgb2gray
-import matplotlib.pyplot as plt
 import tostada.Statistics as stats
 from tostada.Statistics import Morphology
 import pickle
+from scipy import fft as sfft
 
 class PhaseDistribution:
     """
@@ -101,12 +100,12 @@ class PhaseDistribution:
         print ('File loaded with filename {f}'.format(f=filename+'.pkl'))
         return A 
     
-    def compute_principal_ACF(self):
+    def compute_principal_ACF(self,**kwargs):
         """
         Computes the autocorrelation along x,y,z axes. 
         """
         if not hasattr(self, 'ACF'):
-            C = self.Autocovariance()
+            C = self.Autocovariance(**kwargs)
         if self.ndim==3:
             czz = self.ACF[-1][self.BoxSize[0]//2,self.BoxSize[1]//2,self.BoxSize[2]//2 : ]
             cxx = self.ACF[-1][self.BoxSize[0]//2:,self.BoxSize[1]//2,self.BoxSize[2]//2  ]
@@ -182,7 +181,7 @@ class PhaseDistribution:
         self.Xq = self.Spectraldensity(window=window,form_factor=form_factor,alpha=alpha)
         self.Xq_averaged = stats.angular_average(self.Xq,dkx=2*np.pi/self.Lx)
         return self.Xq,self.Xq_averaged
-    
+
     def get_morphological_parameters(self,**kwargs):
         def isin_box(v):
             return np.logical_and(np.greater(v, coords_min ), np.less(v, coords_max ) )
@@ -197,12 +196,12 @@ class PhaseDistribution:
         tol = kwargs.get('tolerance',1)
         polygons = []
         label_img = np.zeros(coords_max-coords_min,dtype=np.int32)
-        x0 = self.Lx[0] - pad if is_periodic else 0
-        y0 = self.Ly[0] - pad if is_periodic else 0
+        x0 = self.Lx - pad if is_periodic else 0
+        y0 = self.Ly - pad if is_periodic else 0
         for i in range(len(contours)):
             poly = contours[i]
-            mask = np.bool(np.prod(isin_box(poly),axis=1))
-            if (np.bool(np.prod(mask))):
+            mask = np.all(isin_box(poly), axis=1)
+            if mask.all():
                 poly = measure.approximate_polygon(poly,tolerance=tol)[:,None]*self.resolution
                 polygons.append(poly)
         for i,poly in enumerate(polygons,start=1):
@@ -280,7 +279,7 @@ class PhaseDistribution:
         """
         mask = np.ones(self.BoxSize) if window is None else filters.window(('tukey',alpha), self.BoxSize) 
         norm_factor = np.sum(mask) if window is None else np.sum(mask**2)
-        xq = np.fft.fftshift(np.fft.fftn(mask * (self.image - self.volumefraction) ))
+        xq = sfft.fftshift(sfft.fftn(mask * (self.image - self.volumefraction), workers=-1))
         xq = np.abs(xq)**2 /norm_factor
         if (self.ndim==3):
             [_fftx,_ffty,_fftz] = np.meshgrid(self.ffty,self.fftx,self.fftz)
@@ -293,7 +292,7 @@ class PhaseDistribution:
         Xqdata = np.concatenate((data, xq[None,:,:]), axis=0) 
         return Xqdata
 
-    def Autocovariance(self):
+    def Autocovariance(self,subtract_mean=True):
         """
         Computes the autocovariance function for the given 2D or 3D image along with real-space distance.
         
@@ -301,10 +300,10 @@ class PhaseDistribution:
         -------
         ACFdata (numpy.Ndarray): ACFdata[0],ACFdata[1] ... are distances and ACFdata[-1] is the autocovariance
         """
-        
-        F = np.fft.fftn(self.image)/np.size(self.image)
+        im = np.asarray(self.image, dtype=float) - np.mean(self.image) if subtract_mean else np.asarray(self.image, dtype=float)
+        F = sfft.rfftn(im,workers=-1)/np.size(self.image)
         power_spectrum = np.abs(F) ** 2
-        autocov = np.fft.ifftn(power_spectrum).real*np.size(self.image) 
+        autocov = sfft.irfftn(power_spectrum,s=self.BoxSize,workers=-1).real*np.size(self.image) 
         autocov = np.fft.fftshift(autocov)     # Center the result
         if (self.ndim==3):
             [X,Y,Z] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[1]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[0]),np.linspace(-self.Lz/2,self.Lz/2,self.BoxSize[2]))

@@ -87,7 +87,7 @@ class Visualize:
             return self._plot_g2r([ax1,ax2],dr,Rmax,is_periodic,custom_bins,vmax,cmap)
         elif isinstance(self.distribution, PhaseDistribution):
             #return self._plot_spectraldensity(ax,kmax,vmax,cmap)
-            return self._plot_ACF([ax1,ax2],dr,Rmax,vmax,cmap)
+            return self._plot_ACF([ax1,ax2],dr,Rmax,vmax,cmap,**kwargs)
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
 
@@ -366,9 +366,9 @@ class Visualize:
         ax[1].set_ylabel('$G_{2}(|\\mathbf{r}|)$',fontsize=14)
         return ax
     
-    def _plot_ACF(self,ax, dr, Rmax,vmax,cmap):
+    def _plot_ACF(self,ax, dr, Rmax,vmax,cmap,**kwargs):
         #if not hasattr(self.distribution, 'Sq_averaged'):
-        ACF_ = self.distribution.Autocovariance()
+        ACF_ = self.distribution.Autocovariance(**kwargs)
         
         if (self.distribution.ndim==2):
             cax = ax[0].pcolormesh(self.distribution.ACF[0],self.distribution.ACF[1],self.distribution.ACF[2],vmax=vmax,cmap=cmap)
