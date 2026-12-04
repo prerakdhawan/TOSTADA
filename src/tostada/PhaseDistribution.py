@@ -20,7 +20,11 @@ class PhaseDistribution:
         self._resolution = resolution
         self.ndim = image.ndim
         self._compute_fft_axes()
-        self.volumefraction = np.mean(image)
+        #self.volumefraction = np.mean(image)
+    
+    @property
+    def volumefraction(self):
+        return np.mean(self._image) 
 
     @property
     def image(self):
