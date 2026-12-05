@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0 - 2026-12-05
+
+### Added 
+- hex_lattice support for 3D. 
+- Boolean model for generating boolean (poisson) overlapping discs/spheres in 2D/3D.
+- Chord length and lineal path functions for pore characterization.
+- `Visualize` accepts several distributions for side-by-side comparison on aligned axes.
+- `share_scale` on `plot_distribution` / `plot_reciprocal_space`: one colour normalisation across panels, so heatmaps are genuinely comparable.
+
+### Changed
+- interpore_distance in phaseprocess is now characteristic_length. Spans a wider definition for distributions.
+- `Autocovariance` now returns $\chi(r) = S_2(r) - \phi^2$, consistent with `Spectraldensity`. The previous behaviour is available via `subtract_mean=False`. Correlation-length fits and any plotted ACF will shift by $\phi^2$.
+- FFTs in PhaseDistribution now run through `scipy.fft` with multithreading `workers=-1`.
+
+### Fixed 
+- Pointprocess raised IndexError for list-valued BoxSize; box dimensions are now normalised and validated.
+- get_morphological_parameters no longer uses numpy.bool.
+- `plot_reciprocal_space` and `plot_real_space_correlation` raised `NameError` when given an explicit `ax`.
+
 ## 0.7.0 - 2026-12-03
 - Added 3D visualization methods for points and phases in Visualize accesible via view3D.
 - Added 3D support to Phaseobject_voronoi.
