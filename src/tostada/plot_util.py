@@ -1,5 +1,4 @@
 import numpy as np
-import cv2
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 from matplotlib.ticker import ScalarFormatter
@@ -14,12 +13,69 @@ import matplotlib.cm as cm
 from skimage.measure import marching_cubes
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection  
 from matplotlib.colors import to_rgb   
+from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 class Visualize:
-    def __init__(self, distribution):
-        self.distribution = distribution
+    def __init__(self, *distributions):
+        """
+        Visualization module for tostada. 
+        Accepts one distribution (unchanged behaviour) or several, which are then plotted side-by-side on aligned axes:
+            Visualize(phase1)
+            Visualize(phase1, phase2)         -> comparison
+            Visualize([phase1, phase2])       -> same, from a list
+        """
+        if (len(distributions) == 1) and isinstance(distributions[0], (list, tuple)):
+            distributions = tuple(distributions[0])
+        if (len(distributions) == 0):
+            raise ValueError('Visualize needs at least one distribution.')
+        self.distributions = list(distributions)
+        self.distribution  = self.distributions[0]
+    
+    @staticmethod
+    def _attach_cbar(ax, mappable=None, size='5%', pad=0.08):
+        cax = make_axes_locatable(ax).append_axes('right', size=size, pad=pad)
+        if mappable is None:
+            cax.set_axis_off()
+        else:
+            ax.figure.colorbar(mappable, cax=cax)
+        return cax
 
-    def plot_distribution(self,ax=None,cmap='viridis',facecolor='tab:olive',view3D=False,**kwargs):
+    def _panel_grid(self, nrows, ncols, panel=(6.5, 5.5), figsize=None):
+        fig, axes = plt.subplots(nrows, ncols, squeeze=False, layout='constrained',figsize=figsize or (panel[0]*ncols, panel[1]*nrows))
+        return fig, axes
+
+    @staticmethod
+    def _harmonise(axes, share_scale=True, share_limits=True, equal_aspect=False):
+        """
+        Makes a row/column of panels actually comparable:
+          share_scale  : one colour normalisation across all heatmaps. Without this,
+                         two maps with independent vmin/vmax LOOK comparable and are not.
+          share_limits : common x/y ranges, so a feature at the same q sits at the
+                         same pixel in every panel.
+        Returns the mappables found, for a shared colorbar.
+        """
+        maps = []
+        for a in axes:
+            m = (a.images[0] if len(a.images)
+                 else (a.collections[0] if len(a.collections) else None))
+            if m is not None:
+                maps.append(m)
+        if share_scale and (len(maps) > 1):
+            lo = min(m.get_clim()[0] for m in maps)
+            hi = max(m.get_clim()[1] for m in maps)
+            for m in maps:
+                m.set_clim(lo, hi)
+        if share_limits and (len(axes) > 1):
+            xl = (min(a.get_xlim()[0] for a in axes), max(a.get_xlim()[1] for a in axes))
+            yl = (min(a.get_ylim()[0] for a in axes), max(a.get_ylim()[1] for a in axes))
+            for a in axes:
+                a.set_xlim(xl); a.set_ylim(yl)
+        if equal_aspect:
+            for a in axes:
+                a.set_aspect('equal')
+        return maps
+    
+    def plot_distribution(self,ax=None,cmap='viridis',facecolor='tab:olive',view3D=False, share_scale=True, **kwargs):
         """
         Plots phase distribution or point-distribution (with fixed diameter). For 3D phase data, currently only plots a 2D slice. 
         For 3D point distribution, plot the 3D scattering data using pyvista or matplotlib's 3D tools.
@@ -38,7 +94,20 @@ class Visualize:
         view3D : bool, optional
             For 3D points and phases. Creates a 3D visualization of the geometry. Uses marching cubes for phases. Default : False
         
+        share_scale : bool
+            With several distributions, force one colour normalisation across all panels so the colours are actually comparable. Default : True        
         """
+        n = len(self.distributions)
+        if (n > 1) and (ax is None):
+            fig, axes = self._panel_grid(1, n, panel=(6.0, 6.0))
+            axes = axes.ravel()
+            for d, a in zip(self.distributions, axes):
+                Visualize(d).plot_distribution(ax=a, cmap=cmap, facecolor=facecolor,view3D=view3D, 
+                                               colorbar=(not share_scale), **kwargs)
+            maps = self._harmonise(axes, share_scale=share_scale, equal_aspect=True)
+            if share_scale and maps:
+                fig.colorbar(maps[0], ax=list(axes), shrink=0.85)
+            return axes 
         if ax is None and not view3D:
             fig, ax = plt.subplots(figsize=(7, 7))
         if isinstance(self.distribution, PointDistribution):
@@ -48,17 +117,41 @@ class Visualize:
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
     
-    def plot_reciprocal_space(self,ax=None,kmax=60,vmax=20,cmap='cividis',**kwargs):
+    def plot_reciprocal_space(self,ax=None,kmax=60,vmax=20,cmap='cividis',share_scale=True,**kwargs):
         """
         Plots reciprocal space data of the distribution and its angular-average.
         If PointDistribution, plots the structure factor S(q), If PhaseDistribution, plots the spectral density X(q).
         If 3D, plots the central 2D slice of X(q) or S(q).
+
+        Parameters
+        ----------
+        
+        ax : matplotlib.axes, optional
+            Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
+        
+        cmap : matplotlib.colormap, optional
+            Colormap for the phase distribution. Default: 'viridis'
+
+        share_scale : bool
+            With several distributions, force one colour normalisation across all panels so the colours are actually comparable. Default : True
+        
         """
+        n = len(self.distributions)
+        if (n > 1) and (ax is None):
+            fig, axes = self._panel_grid(n, 2, panel=(6.5, 5.5))
+            for d, row in zip(self.distributions, axes):
+                Visualize(d).plot_reciprocal_space(ax=list(row), kmax=kmax,vmax=vmax, cmap=cmap, **kwargs)
+            self._harmonise(axes[:, 0], share_scale=share_scale, equal_aspect=True)
+            self._harmonise(axes[:, 1], share_scale=False, share_limits=True)
+            return axes  
+        
         if ax is None:
             #fig, ax = plt.subplots(figsize=(7, 6))
             fig = plt.figure(figsize=(14, 6))
             ax1 = fig.add_subplot(1,2,1)
             ax2 = fig.add_subplot(1,2,2)
+        else:
+            ax1, ax2 = ax
         if isinstance(self.distribution, PointDistribution):
             #return self._plot_structurefactor(ax,kmax,vmax,cmap)
             return self._plot_structurefactor([ax1,ax2],kmax,vmax,cmap)
@@ -68,16 +161,27 @@ class Visualize:
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
         
-    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=10,cmap='cividis',**kwargs):
+    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=10,cmap='cividis',share_scale=True,**kwargs):
         """
         Plots two-point statistics of the dataset. 
         If PointDistribution, plots the two-point correlation function g_2(r). If PhaseDistribution, plots the auto-covariance ACF(r).
         """
+        n = len(self.distributions)  
+        if (n > 1) and (ax is None): 
+            fig, axes = self._panel_grid(n, 2, panel=(6.5, 5.5))
+            for d, row in zip(self.distributions, axes):
+                Visualize(d).plot_real_space_correlation(ax=list(row),dr=dr ,Rmax=Rmax,vmax=vmax, cmap=cmap, **kwargs)
+            self._harmonise(axes[:, 0], share_scale=share_scale, equal_aspect=True)
+            self._harmonise(axes[:, 1], share_scale=False, share_limits=True)
+            return axes  
+
         if ax is None:
             #fig, ax = plt.subplots(figsize=(7, 6))
             fig = plt.figure(figsize=(14, 6))
             ax1 = fig.add_subplot(1,2,1)
             ax2 = fig.add_subplot(1,2,2)
+        else:
+            ax1,ax2 = ax
         if (Rmax is None):
             Rmax = self.distribution.Lx/4
         if isinstance(self.distribution, PointDistribution):
@@ -126,11 +230,13 @@ class Visualize:
             cax = ax.imshow(self.distribution.image[:,:,np.int32(z0/self.distribution.resolution)].T/np.max(self.distribution.image),
                             aspect='auto', origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Ly], cmap=cmap,interpolation=interpolation)
-        ax.figure.colorbar(cax,ax=ax)
+        if kwargs.get('colorbar', True):
+            self._attach_cbar(ax, cax) 
+        else:
+            self._attach_cbar(ax, None)
         ax.set_title('Phase Distribution')
         ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
         ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
-        ax.figure.tight_layout()
         return ax
     
     @staticmethod
@@ -308,7 +414,7 @@ class Visualize:
                                    Xq[1][:,:,int(Xq[2].shape[2]/2)],
                                    Xq[3][:,:,int(Xq[3].shape[2]/2)],vmax=vmax,cmap=cmap)
             
-        ax[0].figure.colorbar(cax,ax=ax[0])
+        self._attach_cbar(ax[0], cax)
         ax[0].set_title('Reciprocal Space, Spectral density $\\tilde{X}(\\mathbf{q})$')#'Point Distribution, mean interparticle distance = {D}'.format(self.distribution.dmean))
         ax[0].set_xlabel('$q_{x}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
         ax[0].set_ylabel('$q_{y}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
@@ -320,6 +426,7 @@ class Visualize:
         ax[1].set_xlim(0,kmax)
         ax[1].set_xlabel('|q| ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=14)
         ax[1].set_ylabel('$\\tilde{X}(|\\mathbf{q}|)$',fontsize=14)
+        self._attach_cbar(ax[1], None)
         return ax
     
     def _plot_structurefactor(self,ax,kmax,
@@ -336,7 +443,7 @@ class Visualize:
                                    self.distribution.Sq[3][:,:,self.distribution.Sq[3].shape[2]//2],
                                    vmax=vmax,cmap=cmap)
 
-        ax[0].figure.colorbar(cax,ax=ax[0])
+        self._attach_cbar(ax[0], cax)
         ax[0].set_title('Reciprocal Space, Structure Factor $S(\\mathbf{q})$')
         ax[0].set_xlabel('$q_{x}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
         ax[0].set_ylabel('$q_{y}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
@@ -347,13 +454,14 @@ class Visualize:
         ax[1].set_xlim(0,kmax)
         ax[1].set_xlabel('|q| ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=14)
         ax[1].set_ylabel('$\\tilde{S}(|\\mathbf{q}|)$',fontsize=14)
+        self._attach_cbar(ax[1], None)
         return ax
     
     def _plot_g2r(self,ax, dr, Rmax, is_periodic, custom_bins,vmax,cmap): 
         #if not hasattr(self.distribution, 'Sq_averaged'):
         G2r = self.distribution.RealSpaceCorrelations(dr=dr,r_max=Rmax, custom_bins=custom_bins,is_periodic=is_periodic)
         cax = ax[0].pcolormesh(self.distribution.G2r[0],self.distribution.G2r[1],self.distribution.G2r[2],vmax=vmax,cmap=cmap)
-        ax[0].figure.colorbar(cax,ax=ax[0])
+        self._attach_cbar(ax[0], cax)
         ax[0].set_title('Pair correlation $G_{2}(\\mathbf{r})$')
         ax[0].set_xlabel('$x_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_ylabel('$y_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
@@ -364,6 +472,7 @@ class Visualize:
         ax[1].set_xlim(0,Rmax)
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('$G_{2}(|\\mathbf{r}|)$',fontsize=14)
+        self._attach_cbar(ax[1], None)
         return ax
     
     def _plot_ACF(self,ax, dr, Rmax,vmax,cmap,**kwargs):
@@ -378,7 +487,7 @@ class Visualize:
                                    self.distribution.ACF[1][:,:,self.distribution.ACF[2].shape[2]//2],
                                    self.distribution.ACF[3][:,:,self.distribution.ACF[3].shape[2]//2],
                                    vmax=vmax,cmap=cmap)
-        ax[0].figure.colorbar(cax,ax=ax[0])
+        self._attach_cbar(ax[0], cax)
         ax[0].set_title('ACF $(\\mathbf{r})$')
         ax[0].set_xlabel('$x$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_ylabel('$y$ ($\\mathrm{\\mu}$m)',fontsize=15)
@@ -389,6 +498,7 @@ class Visualize:
         ax[1].set_xlim(0,Rmax/np.sqrt(2))
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('ACF $(|\\mathbf{r}|)$',fontsize=14)
+        self._attach_cbar(ax[1], None)
         return ax#self.fig, self.ax
     
     def plot_principal_ACF(self,ax=None,fontsize=13,**kwargs):
