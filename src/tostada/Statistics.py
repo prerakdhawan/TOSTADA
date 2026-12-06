@@ -397,7 +397,129 @@ def percolation(image, phase=0, connectivity=1):
         spans.append(bool(np.intersect1d(np.unique(lo[lo > 0]), np.unique(hi[hi > 0])).size))
     return dict(n_clusters=int(n), largest_fraction=float(sizes.max()/im.sum()), spans=spans)
 
- 
+def euler_density(mask, resolution=1.0, periodic=False):
+    r"""
+    Euler characteristic per unit area from local 2x2 configurations (Gray's corner count). 2D only. Used in Morphology.minkowski.
+
+    Unlike chi itself this is a property of the MATERIAL, not of the window: 
+    a stripe severed by the image border creates no corner, so there is no truncation bias. 
+
+    Parameters
+    ----------
+    
+    mask : ndarray
+        Image of 0s and 1s. 
+    
+    resolution : float
+        Resolution in microns
+    
+    periodic : bool
+        If the image is periodic or not.
+    
+    Returns
+    -------
+    euler_density : float
+        Euler characteristic per unit area.
+    """
+    m = np.asarray(mask, dtype=int)
+    if m.ndim != 2:
+        raise ValueError("euler_density is implemented for 2D only.")
+    if periodic:
+        a, b = m, np.roll(m, -1, 1)
+        c, d = np.roll(m, -1, 0), np.roll(np.roll(m, -1, 0), -1, 1)
+    else:
+        a, b, c, d = m[:-1, :-1], m[:-1, 1:], m[1:, :-1], m[1:, 1:]
+    s = a + b + c + d
+    n1 = int((s == 1).sum())
+    n3 = int((s == 3).sum())
+    nd = int((((a == 1) & (d == 1) & (b == 0) & (c == 0)) |
+              ((b == 1) & (c == 1) & (a == 0) & (d == 0))).sum())
+    euler_density = ((n1 - n3 + 2*nd)/4.0)/(a.size*resolution**2)
+    return euler_density
+
+def euler_characteristic(mask, periodic=False):
+    r"""
+    Euler characteristic of the cubical complex on pixel/voxel centres (face connectivity). Exact integer, 2D and 3D. Used in Morphology.minkowski.
+
+    Parameters
+    ----------
+
+    mask : ndarray
+        Image of 0s and 1s. 
+    
+    periodic : bool
+        If the image is periodic or not.
+
+    Returns
+    -------
+    euler_characteristic : float
+        Euler characteristic of the mask.
+    
+    """
+    m = np.asarray(mask, dtype=bool)
+    if m.ndim == 2:
+        if periodic:
+            rt, dn = np.roll(m, -1, 0), np.roll(m, -1, 1)
+            E = (m & rt).sum() + (m & dn).sum()
+            F = (m & rt & dn & np.roll(rt, -1, 1)).sum()
+        else:
+            E = (m[:-1, :] & m[1:, :]).sum() + (m[:, :-1] & m[:, 1:]).sum()
+            F = (m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]).sum()
+        return int(m.sum()) - int(E) + int(F)
+    if m.ndim == 3:
+        if not periodic:
+            return int(measure.euler_number(m, connectivity=1))
+        R = lambda a, d: np.roll(a, -1, axis=d)
+        V = m.sum()
+        E = sum((m & R(m, d)).sum() for d in range(3))
+        F = sum((m & R(m, d1) & R(m, d2) & R(R(m, d1), d2)).sum()
+                for d1, d2 in ((0, 1), (0, 2), (1, 2)))
+        C = (m & R(m, 0) & R(m, 1) & R(m, 2) & R(R(m, 0), 1)
+            & R(R(m, 0), 2) & R(R(m, 1), 2) & R(R(R(m, 0), 1), 2)).sum()
+        return int(V) - int(E) + int(F) - int(C)
+
+def interface_measure(img, level, resolution=1.0, periodic=False):
+    r"""
+    Total interface: length in 2D (marching squares), area in 3D (marching cubes). Also returns ``int kappa ds`` in 2D (NaN in 3D).
+    """
+    img = np.asarray(img, dtype=float)
+    if img.ndim == 3:
+        v, f, _, _ = measure.marching_cubes(img, level=level,
+                                            spacing=(resolution,)*3)
+        return measure.mesh_surface_area(v, f), np.nan
+    N = np.array(img.shape[:2])
+    if periodic:
+        big, off = np.tile(img, (3, 3)), N.astype(float)
+    else:
+        big = np.pad(img, 1, 'constant', constant_values=img.min())
+        off = np.ones(2)
+    L = Ik = 0.0
+    for c in measure.find_contours(big, level):
+        c = c - off
+        closed = np.allclose(c[0], c[-1])
+        if closed:
+            c = c[:-1]
+        seg = np.roll(c, -1, axis=0) - c
+        ds = np.hypot(seg[:, 0], seg[:, 1])
+        t = seg/np.maximum(ds, 1e-30)[:, None]
+        tn = np.roll(t, -1, axis=0)
+        ang = np.arctan2(t[:, 0]*tn[:, 1] - t[:, 1]*tn[:, 0],
+                         t[:, 0]*tn[:, 0] + t[:, 1]*tn[:, 1])
+        if closed:
+            mid, apos = c + 0.5*seg, np.roll(c, -1, axis=0)
+        else:
+            ds, mid = ds[:-1], (c + 0.5*seg)[:-1]
+            apos = c[1:-1]
+            ang = ang[:len(apos)]
+        if periodic:
+            L += ds[np.all((mid >= 0) & (mid < N), axis=1)].sum()*resolution
+            Ik += ang[np.all((apos >= 0) & (apos < N), axis=1)].sum()
+        else:
+            keep = np.all((mid >= 0) & (mid <= N-1), axis=1)
+            L  += ds[keep].sum()*resolution
+            Ik += ang.sum()
+    return L, -Ik
+
 def rho_analytic(h,param,option=['gaussian','hyperbolic','cosine','sinc','exponential','stable','spherical']):
     """
     Analytic functions for correlation functions. Can be used to generate a gaussian random field which can then be used for a texture or a microstructure.
@@ -540,13 +662,25 @@ class Morphology:
 
     smax : int
         Maximum order until which the structure metrics are to be evaluated. For example, smax=6 captures q0, q1, ..., q6. 
+
+    morphology_type : str
+        Type of morphology present in the distribution. Object/pore-like or bincontinuous percolating like. Options are:
+        'discrete' : discrete objects/pores. 
+        'bicont' : bicontinuous spinodal/labyrinth like morphologies. 
+        Default : 'discrete'
     
     """
-    def __init__(self, distribution=None,smax=6,**kwargs):
+    def __init__(self, distribution=None,smax=6,morphology_type='discrete',**kwargs):
         self.distribution = distribution
         self.smax=smax
-        self.positions, self.polygons,self.psi, self.orientations, self.coordination_numbers, self.properties = self.morphology(**kwargs)
-
+        self.morphology_type = morphology_type
+        self.orientations = self.coordination_numbers = self.properties = None
+        self.positions = self.polygons = self.psi = None
+        self.minkowski = None
+        if self.morphology_type == 'discrete':
+            self.positions, self.polygons,self.psi, self.orientations, self.coordination_numbers, self.properties = self.morphology(**kwargs)
+        else:
+            self.minkowski = distribution.get_morphological_parameters_continuous(**kwargs)
     def morphology(self,**kwargs):
         polygons,positions,regionprops = self.distribution.get_morphological_parameters(**kwargs)
         psi,orientations,n_coord = self.structure_metrics(polygons)
@@ -594,7 +728,15 @@ class Morphology:
             out.append((L, phi))
         return np.array(out)
 
-    def structure_metrics(self,polygons):
+    def _require_discrete(self, name):
+        if self.morphology_type != 'discrete':
+            raise RuntimeError(
+                "{n}() describes individual objects and is undefined for "
+                "morphology='continuous': a percolating phase has no separate "
+                "objects to assign a centre, an orientation or a coordination "
+                "number to. Use .minkowski instead.".format(n=name))
+            
+    def structure_metrics(self,polygons,complex=False):
         """
         Evaluates the normalized Minkowski Structure Metrics for each object/void in the PhaseDistribution. 
         Each structure metric q0,q1,...,qs qualitatively captures the s-fold symmetry. For more details, see https://morphometry.org/theory/anisotropy-analysis-by-imt. 
@@ -605,10 +747,10 @@ class Morphology:
         psi : M x smax array
             Minkowski structure metrics up till the order `smax` for each M polygons. psi[:,0] contains perimeter of each polygon.
         """
-
+        self._require_discrete('structure_metrics')
         s = np.arange(self.smax+1)
         num_poly = len(polygons)
-        psi = np.zeros([num_poly,s.shape[0]])
+        psi = np.zeros([num_poly,s.shape[0]]) if complex==False else np.zeros([num_poly,s.shape[0]],dtype=np.complex64)
         thetas = np.zeros([num_poly,s.shape[0]])
         n_coordination = np.zeros(num_poly)
         for i in range(num_poly):
@@ -617,16 +759,17 @@ class Morphology:
             if (len(den)==0):
                 continue
             psi_ = np.sum(den[:,0]*np.exp(1j*np.outer(s,den[:,1])),axis=1)
-            psi[i,:] = np.abs(psi_)/np.abs(psi_[0])
+            psi[i,:] = np.abs(psi_)/np.abs(psi_[0]) if complex==False else psi_/np.abs(psi_[0])
             psi[i,0] = np.abs(psi_[0])
             thetas[i,:] = np.nan_to_num(np.angle(psi_)/(s+1e-10))
-            n_coordination = len(poly)
+            n_coordination[i] = len(poly)
         return psi,thetas,n_coordination
 
     def misorientation_angles(self, k_neighbors=6, target=np.pi/3, is_periodic=False,Lx=None,Ly=None):
         """
         Computes the mean angle of displacement for the given PointDistribution or PhaseDistribution. Can be used to study grain-boundaries in the system.
         """
+        self._require_discrete('misorientation_angles')
         tree = cKDTree(self.positions,boxsize=[Lx,Ly]) if is_periodic else cKDTree(self.positions)
         # FIXED: dists first, then idx
         pairlist = tree.query(self.positions, k=k_neighbors+1)[1]
@@ -663,10 +806,11 @@ class Morphology:
         prop_array : M x 1 array
             Array of M scalar values for each detected object. 
         """
+        self._require_discrete('get_local_properties')
         prop_array = np.array([getattr(p,options) for p in self.properties])
         return prop_array
 
-    def get_morphology_stats(self,ax=None,skipind=1,orientations=False,plot_results=True,**kwargs):
+    def get_morphology_stats(self,ax=None,skipind=1,orientations=False,plot_results=True,coherence=False,**kwargs):
         """
         Morphological statistics of the detected shapes. Takes mean and standard deviation of each Minkowski structure metrics and plots a bar chart for summary.
         The mean and standard deviation are later accesible as `.mean_stats` and `.std_stats`, respectively.
@@ -679,6 +823,10 @@ class Morphology:
 
         orientations : bool
             If True, plots the orientation statistics
+        
+        coherence : bool
+            If True, uses complex psi to compute statistics for coherency. If False, uses abs(psi) and computes simple cell statistics. Default : False
+
         Returns
         -------
 
@@ -686,8 +834,13 @@ class Morphology:
             Matplotlib axes containing the detected polygons. Can be used to combine several plots. If not provided, creates a new figure.
 
         """
-        self.mean_stats = np.mean(self.psi[skipind:,:],axis=0)
-        self.std_stats = np.std(self.psi[skipind:,:],axis=0)
+        self._require_discrete('get_morphology_stats') 
+        if (coherence==True):
+            psi, _ , _ = self.structure_metrics(self.polygons,complex=True) 
+        else:
+            psi = self.psi
+        self.mean_stats = np.abs(np.mean(psi[skipind:,:],axis=0))
+        self.std_stats = np.abs(np.std(psi[skipind:,:],axis=0))
         self.mean_stats_orientations = np.mean(self.orientations[skipind:,:],axis=0)
         self.std_stats_orientations = np.std(self.orientations[skipind:,:],axis=0)
         if plot_results==True:
@@ -698,7 +851,8 @@ class Morphology:
             if (orientations==True):
                 ax.bar(np.arange(self.smax+1)[1:],self.mean_stats_orientations[1:],width=0.2,yerr=self.std_stats_orientations[1:],**kwargs)
             else:
-                ax.bar(np.arange(self.smax+1)[1:],self.mean_stats[1:],width=0.2,yerr=self.std_stats[1:],**kwargs)
+                yerr = 0 if coherence else self.std_stats[1:] 
+                ax.bar(np.arange(self.smax+1)[1:],self.mean_stats[1:],width=0.2,yerr=yerr,**kwargs)
             #ax.set_ylim(0,1)
             ax.set_xlabel('Structure metrics $q_m$',fontsize=14)
             return ax
@@ -710,6 +864,7 @@ class Morphology:
             Draw a given polygon detected by the self.polygons. Creates a two-phase media such that I(polygon) = 1 and I(~polygon) = 0.
 
             """
+            self._require_discrete('draw_polygon')
             label_img = np.zeros(shape, dtype=np.int32)
             if type(polygon_ind) == int:
                 polygon = np.asarray(self.polygons[polygon_ind]).squeeze() + shift_vec

@@ -216,7 +216,65 @@ class PhaseDistribution:
         polygons = [arr - (3/2)*np.array(self.BoxSize)[:self.ndim]*self.resolution for arr in polygons ] if is_periodic else polygons
         return polygons, positions, regionprops
 
-    def compute_morphology(self,smax=6,**kwargs):
+    def get_morphological_parameters_continuous(self, level=None, phase_ind=1, full=False, **kwargs):
+        r"""
+        Global morphology of a continuous / bicontinuous two-phase medium. Different from get_morphological_parameters where the morphology is constructed from discrete features.
+        Returns the complete Minkowski set for the dimension, plus the non-additive descriptors.
+
+        Parameters 
+        ------
+        level : float
+            grayscale value along which the contours are present. Tune this for detecting the objects/pores. Passed to skimage's marching cubes for computing iso-valued curves.
+        
+        phase_ind : int
+            Value identifying the phase to analyse. 0 is the pore phase by convention. Default : 1
+
+        full : bool
+            If True, returns lineal path and spherical contact distribution. Default : False (Computationally expensive).
+
+        kwargs
+        ------
+
+        is_periodic : bool
+            Does the image obey periodic boundaries. Suitable for numerically generated samples with periodic conditions. Default : False.
+        
+        """
+        img = np.asarray(self.image, dtype=float)
+        if level is None:
+            level = 0.5*(np.min(img) + np.max(img))
+        is_periodic = kwargs.get('is_periodic', False)
+        mask = (img > level) if phase_ind == 1 else (img <= level)
+        self.mask = mask
+        if mask.all() or not mask.any():
+            raise ValueError("level={l} leaves a single phase; no interface exists.".format(l=level))
+
+        res = float(np.min(np.broadcast_to(np.asarray(self.resolution, float),(self.ndim,))))
+        A = float(np.prod(np.asarray(self.BoxSize[:self.ndim], float)))*res**self.ndim
+        S, Ik = stats.interface_measure(img, level, res, periodic=is_periodic)
+        chi = stats.euler_characteristic(mask, periodic=is_periodic)
+
+        out = {'level': float(level), 'ndim': int(self.ndim),
+               'is_periodic': bool(is_periodic),
+               'volume_fraction': float(mask.mean()),      # M0
+               'specific_interface': S/A,                  # M1
+               'euler_number': int(chi),                   # M2 (2D) / M3 (3D)
+               'euler_density': chi/A if self.ndim==3 else stats.euler_density(mask, res, periodic=is_periodic)}
+        binary = PhaseDistribution(mask.astype(np.uint8), resolution=self.resolution)
+        out['percolation'] = binary.Percolation(phase_ind)
+        c = binary.chord_length(phase_ind=phase_ind)
+        mc = np.array([x.mean() if x.size else np.nan for x in c])
+        out['mean_chord'] = mc
+        out['chord_anisotropy'] = float(np.nanmax(mc)/np.nanmin(mc))
+        out['mean_chord_predicted'] = ((np.pi if self.ndim == 2 else 4.0)
+                                       * out['volume_fraction']
+                                       / out['specific_interface'])
+        if full:
+            out['chords'] = c
+            out['lineal_path'] = binary.lineal_path(phase_ind)
+            out['pore_size_cdf'] = binary.SphericalContactDistribution()
+        return out
+    
+    def compute_morphology(self,smax=6,morphology_type='discrete',**kwargs):
         """
         Construct a `Morphology` object containing the shape properties of the detected objects/voids. 
         Currently, yields center-of-mass of each arbitrarily shaped object/void, their interfacial length (perimeter) and the shape descriptors capturing the local s-fold symmetries in the system. 
@@ -227,6 +285,12 @@ class PhaseDistribution:
 
         smax : int
             Maximum order until which the structure metrics are to be evaluated. For example, smax=6 captures q0, q1, ..., q6. 
+
+        morphology_type : str
+            Type of morphology present in the distribution. Object/pore-like or bincontinuous percolating like. Options are:
+            'discrete' : discrete objects/pores. 
+            'bicont' : bicontinuous spinodal/labyrinth like morphologies. 
+            Default : 'discrete'
 
         kwargs 
         ------
@@ -251,7 +315,7 @@ class PhaseDistribution:
             The detected objects can be visualized using `tostada.Visualize.plot_detected_polygons()`
             
         """
-        Mor = Morphology(self,smax, **kwargs)
+        Mor = Morphology(self,smax,morphology_type=morphology_type, **kwargs)
         self.morphology = Mor
         print ('Morphology object created')
         return Mor
@@ -451,7 +515,7 @@ class PhaseDistribution:
         return np.float32(Dmean)
     
     def SphericalContactDistribution(self,r_max=None, n_r=None,edge_correction=True):
-        """
+        r"""
         Computes Spherical Contact Distribution H(r) for a porous object (2D or 3D). 
         For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
         from a uniformly random point of the pore phase to the solid phase is at most
@@ -559,7 +623,6 @@ class PhaseDistribution:
             arr = np.moveaxis(self.image, ax, -1).reshape(-1, self.BoxSize[ax])
             out.append(np.concatenate([_runs(row, phase_ind) for row in arr])*res[ax])
         mean_chord = np.array([c.mean() for c in out])
-        print ('mean chord length = {c}'.format(c=mean_chord))
         return out[0] if axis is not None else out
     
     def lineal_path(self, phase_ind, r_max=None):
