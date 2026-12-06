@@ -30,19 +30,25 @@ class Visualize:
             raise ValueError('Visualize needs at least one distribution.')
         self.distributions = list(distributions)
         self.distribution  = self.distributions[0]
-    
-    @staticmethod
-    def _attach_cbar(ax, mappable=None, size='5%', pad=0.08):
-        cax = make_axes_locatable(ax).append_axes('right', size=size, pad=pad)
-        if mappable is None:
-            cax.set_axis_off()
-        else:
-            ax.figure.colorbar(mappable, cax=cax)
-        return cax
 
-    def _panel_grid(self, nrows, ncols, panel=(6.5, 5.5), figsize=None):
-        fig, axes = plt.subplots(nrows, ncols, squeeze=False, layout='constrained',figsize=figsize or (panel[0]*ncols, panel[1]*nrows))
-        return fig, axes
+    def _panel_grid(self, nrows, ncols, panel=(6.5, 5.5),cb_frac=0.05, figsize=None):
+        fig = plt.figure(figsize=figsize or (panel[0]*ncols, panel[1]*nrows),layout='constrained')
+        gs  = fig.add_gridspec(nrows, 2*ncols, width_ratios=[1.0, cb_frac]*ncols)
+        axes  = np.empty((nrows, ncols), dtype=object)
+        cbars = np.empty((nrows, ncols), dtype=object)
+        for i in range(nrows):
+            for j in range(ncols):
+                axes[i, j]  = fig.add_subplot(gs[i, 2*j])
+                cbars[i, j] = fig.add_subplot(gs[i, 2*j + 1])
+                cbars[i, j].set_axis_off()
+        return fig, axes, cbars
+
+    @staticmethod
+    def _draw_cbar(ax, mappable, cbar_ax=None):
+        if cbar_ax is not None:
+            cbar_ax.set_axis_on()
+            return ax.figure.colorbar(mappable, cax=cbar_ax)
+        return ax.figure.colorbar(mappable, ax=ax)
 
     @staticmethod
     def _harmonise(axes, share_scale=True, share_limits=True, equal_aspect=False):
@@ -58,7 +64,7 @@ class Visualize:
         for a in axes:
             m = (a.images[0] if len(a.images)
                  else (a.collections[0] if len(a.collections) else None))
-            if m is not None:
+            if (m is not None) and (m.get_array() is not None):
                 maps.append(m)
         if share_scale and (len(maps) > 1):
             lo = min(m.get_clim()[0] for m in maps)
@@ -99,17 +105,21 @@ class Visualize:
         """
         n = len(self.distributions)
         if (n > 1) and (ax is None):
-            fig, axes = self._panel_grid(1, n, panel=(6.0, 6.0))
+            fig, axes, cbars = self._panel_grid(1, n, panel=(7.0, 7.0)) 
             axes = axes.ravel()
-            for d, a in zip(self.distributions, axes):
+            cbars = cbars.ravel()   
+            for d, a,cb in zip(self.distributions, axes,cbars):
                 Visualize(d).plot_distribution(ax=a, cmap=cmap, facecolor=facecolor,view3D=view3D, 
-                                               colorbar=(not share_scale), **kwargs)
+                                               colorbar=(not share_scale), cbar_ax=cb,**kwargs)
             maps = self._harmonise(axes, share_scale=share_scale, equal_aspect=True)
             if share_scale and maps:
-                fig.colorbar(maps[0], ax=list(axes), shrink=0.85)
+                cbars[-1].set_axis_on()
+                fig.colorbar(maps[0],cax=cbars[-1])
             return axes 
         if ax is None and not view3D:
-            fig, ax = plt.subplots(figsize=(7, 7))
+            fig, _ax, _cb = self._panel_grid(1, 1, panel=(6.0, 6.0))
+            ax = _ax[0, 0]
+            kwargs.setdefault('cbar_ax', _cb[0, 0]) 
         if isinstance(self.distribution, PointDistribution):
             return self._plot_pointdistribution(ax,facecolor,view3D=view3D,**kwargs)
         elif isinstance(self.distribution, PhaseDistribution):
@@ -138,18 +148,18 @@ class Visualize:
         """
         n = len(self.distributions)
         if (n > 1) and (ax is None):
-            fig, axes = self._panel_grid(n, 2, panel=(6.5, 5.5))
-            for d, row in zip(self.distributions, axes):
-                Visualize(d).plot_reciprocal_space(ax=list(row), kmax=kmax,vmax=vmax, cmap=cmap, **kwargs)
+            fig, axes, cbars = self._panel_grid(n, 2, panel=(6.5, 6.0))
+            for d, row,cbrow in zip(self.distributions, axes,cbars):
+                Visualize(d).plot_reciprocal_space(ax=list(row), kmax=kmax,vmax=vmax, cmap=cmap,cbar_ax=cbrow[0], **kwargs)
             self._harmonise(axes[:, 0], share_scale=share_scale, equal_aspect=True)
             self._harmonise(axes[:, 1], share_scale=False, share_limits=True)
             return axes  
         
         if ax is None:
             #fig, ax = plt.subplots(figsize=(7, 6))
-            fig = plt.figure(figsize=(14, 6))
-            ax1 = fig.add_subplot(1,2,1)
-            ax2 = fig.add_subplot(1,2,2)
+            fig, _ax, _cb = self._panel_grid(1, 2, panel=(6.5, 6.0)) 
+            ax1, ax2 = _ax[0, 0], _ax[0, 1]     
+            kwargs.setdefault('cbar_ax', _cb[0, 0]) 
         else:
             ax1, ax2 = ax
         if isinstance(self.distribution, PointDistribution):
@@ -168,18 +178,18 @@ class Visualize:
         """
         n = len(self.distributions)  
         if (n > 1) and (ax is None): 
-            fig, axes = self._panel_grid(n, 2, panel=(6.5, 5.5))
-            for d, row in zip(self.distributions, axes):
-                Visualize(d).plot_real_space_correlation(ax=list(row),dr=dr ,Rmax=Rmax,vmax=vmax, cmap=cmap, **kwargs)
+            fig, axes,cbars = self._panel_grid(n, 2, panel=(5, 5))
+            for d, row,cbrow in zip(self.distributions, axes,cbars):
+                Visualize(d).plot_real_space_correlation(ax=list(row),dr=dr ,Rmax=Rmax,vmax=vmax, cmap=cmap,cbar_ax=cbrow[0] **kwargs)
             self._harmonise(axes[:, 0], share_scale=share_scale, equal_aspect=True)
             self._harmonise(axes[:, 1], share_scale=False, share_limits=True)
             return axes  
 
         if ax is None:
             #fig, ax = plt.subplots(figsize=(7, 6))
-            fig = plt.figure(figsize=(14, 6))
-            ax1 = fig.add_subplot(1,2,1)
-            ax2 = fig.add_subplot(1,2,2)
+            fig, _ax, _cb = self._panel_grid(1, 2, panel=(6.5, 6.0)) 
+            ax1, ax2 = _ax[0, 0], _ax[0, 1]  
+            kwargs.setdefault('cbar_ax', _cb[0, 0]) 
         else:
             ax1,ax2 = ax
         if (Rmax is None):
@@ -197,6 +207,7 @@ class Visualize:
 
     def _plot_pointdistribution(self,ax,facecolor,**kwargs):
         view3D = kwargs.pop('view3D', False)
+        kwargs.pop('cbar_ax', None); kwargs.pop('colorbar', None)
         ndim = getattr(self.distribution, 'ndim', self.distribution.positions.shape[1])
         if view3D:
             if (ndim == 3):
@@ -217,6 +228,7 @@ class Visualize:
     def _plot_phasedistribution(self,ax,cmap,**kwargs):
         "Check for 3D"
         interpolation = kwargs.get('interpolation','nearest')
+        cbar_ax = kwargs.pop('cbar_ax', None); colorbar = kwargs.pop('colorbar', True)
         view3D = kwargs.get('view3D', False)
         if view3D:
             if (self.distribution.ndim == 3):
@@ -230,10 +242,8 @@ class Visualize:
             cax = ax.imshow(self.distribution.image[:,:,np.int32(z0/self.distribution.resolution)].T/np.max(self.distribution.image),
                             aspect='auto', origin='lower',
                             extent=[0,self.distribution.Lx,0,self.distribution.Ly], cmap=cmap,interpolation=interpolation)
-        if kwargs.get('colorbar', True):
-            self._attach_cbar(ax, cax) 
-        else:
-            self._attach_cbar(ax, None)
+        if colorbar:
+            self._draw_cbar(ax, cax, cbar_ax)
         ax.set_title('Phase Distribution')
         ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
         ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
@@ -404,6 +414,7 @@ class Visualize:
     
     def _plot_spectraldensity(self,ax,kmax,
                               vmax,cmap,**kwargs):
+        cbar_ax = kwargs.pop('cbar_ax',None)
         Xq_ = self.distribution.ReciprocalSpace(**kwargs)
         Xq = Xq_[0]
         if (self.distribution.ndim==2):
@@ -414,7 +425,7 @@ class Visualize:
                                    Xq[1][:,:,int(Xq[2].shape[2]/2)],
                                    Xq[3][:,:,int(Xq[3].shape[2]/2)],vmax=vmax,cmap=cmap)
             
-        self._attach_cbar(ax[0], cax)
+        self._draw_cbar(ax[0], cax, cbar_ax)
         ax[0].set_title('Reciprocal Space, Spectral density $\\tilde{X}(\\mathbf{q})$')#'Point Distribution, mean interparticle distance = {D}'.format(self.distribution.dmean))
         ax[0].set_xlabel('$q_{x}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
         ax[0].set_ylabel('$q_{y}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
@@ -426,11 +437,10 @@ class Visualize:
         ax[1].set_xlim(0,kmax)
         ax[1].set_xlabel('|q| ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=14)
         ax[1].set_ylabel('$\\tilde{X}(|\\mathbf{q}|)$',fontsize=14)
-        self._attach_cbar(ax[1], None)
         return ax
     
     def _plot_structurefactor(self,ax,kmax,
-                              vmax,cmap):
+                              vmax,cmap,**kwargs):
         if not hasattr(self.distribution, 'Sq_averaged'):
             Sq = self.distribution.ReciprocalSpace(kmax=kmax)
         
@@ -443,7 +453,7 @@ class Visualize:
                                    self.distribution.Sq[3][:,:,self.distribution.Sq[3].shape[2]//2],
                                    vmax=vmax,cmap=cmap)
 
-        self._attach_cbar(ax[0], cax)
+        self._draw_cbar(ax[0],cax,kwargs.get('cbar_ax',None))
         ax[0].set_title('Reciprocal Space, Structure Factor $S(\\mathbf{q})$')
         ax[0].set_xlabel('$q_{x}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
         ax[0].set_ylabel('$q_{y}$ ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=15)
@@ -454,14 +464,13 @@ class Visualize:
         ax[1].set_xlim(0,kmax)
         ax[1].set_xlabel('|q| ($\\mathrm{\\mu}$m$^{-1}$)',fontsize=14)
         ax[1].set_ylabel('$\\tilde{S}(|\\mathbf{q}|)$',fontsize=14)
-        self._attach_cbar(ax[1], None)
         return ax
     
-    def _plot_g2r(self,ax, dr, Rmax, is_periodic, custom_bins,vmax,cmap): 
+    def _plot_g2r(self,ax, dr, Rmax, is_periodic, custom_bins,vmax,cmap,**kwargs): 
         #if not hasattr(self.distribution, 'Sq_averaged'):
         G2r = self.distribution.RealSpaceCorrelations(dr=dr,r_max=Rmax, custom_bins=custom_bins,is_periodic=is_periodic)
         cax = ax[0].pcolormesh(self.distribution.G2r[0],self.distribution.G2r[1],self.distribution.G2r[2],vmax=vmax,cmap=cmap)
-        self._attach_cbar(ax[0], cax)
+        self._draw_cbar(ax[0], cax, kwargs.get('cbar_ax', None))
         ax[0].set_title('Pair correlation $G_{2}(\\mathbf{r})$')
         ax[0].set_xlabel('$x_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_ylabel('$y_{x}$ ($\\mathrm{\\mu}$m)',fontsize=15)
@@ -472,11 +481,10 @@ class Visualize:
         ax[1].set_xlim(0,Rmax)
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('$G_{2}(|\\mathbf{r}|)$',fontsize=14)
-        self._attach_cbar(ax[1], None)
         return ax
     
     def _plot_ACF(self,ax, dr, Rmax,vmax,cmap,**kwargs):
-        #if not hasattr(self.distribution, 'Sq_averaged'):
+        cbar_ax = kwargs.pop('cbar_ax',None)
         ACF_ = self.distribution.Autocovariance(**kwargs)
         
         if (self.distribution.ndim==2):
@@ -487,7 +495,7 @@ class Visualize:
                                    self.distribution.ACF[1][:,:,self.distribution.ACF[2].shape[2]//2],
                                    self.distribution.ACF[3][:,:,self.distribution.ACF[3].shape[2]//2],
                                    vmax=vmax,cmap=cmap)
-        self._attach_cbar(ax[0], cax)
+        self._draw_cbar(ax[0], cax, cbar_ax)
         ax[0].set_title('ACF $(\\mathbf{r})$')
         ax[0].set_xlabel('$x$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_ylabel('$y$ ($\\mathrm{\\mu}$m)',fontsize=15)
@@ -498,7 +506,6 @@ class Visualize:
         ax[1].set_xlim(0,Rmax/np.sqrt(2))
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('ACF $(|\\mathbf{r}|)$',fontsize=14)
-        self._attach_cbar(ax[1], None)
         return ax#self.fig, self.ax
     
     def plot_principal_ACF(self,ax=None,fontsize=13,**kwargs):
