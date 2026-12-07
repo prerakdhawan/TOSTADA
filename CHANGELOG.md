@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0 - 2026-12-07
+
+### Added
+- `MonteCarlo`: NVT Metropolis sampler in 2D/3D for an arbitrary isotropic pair potential, with optional external fields and per-axis periodicity. The forward counterpart to the reciprocal-space methods: the interaction is prescribed and the structure is the outcome at a finite temperature.
+- `Pointprocess.metropolis`: one-call access, returning a `PointDistribution`.
+- `inverse_power_potential`, `wca_potential`, `hertzian_potential`, `lennard_jones_potential`, `square_well_potential` and `tabulated_potential` in `Statistics`.
+- Minkowski functional metrics in Morphology class for non-discrete 2D/3D spinodal/labyrinth-like morphologies. 
+
+### Fixed
+- Aspect ratios of plots with colorbars. Labels for ACF and Sq now printed without overlapping elements with other axes.
+
 ## 0.8.0 - 2026-12-05
 
 ### Added 
