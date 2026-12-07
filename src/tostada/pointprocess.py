@@ -574,3 +574,111 @@ class Pointprocess:
         pointconfig = PointDistribution(coords,D0,self.BoxSize)
         print("number of experiments:"+str(i))
         return pointconfig
+
+    def metropolis(self,potential,kT,r_cut=None,potential_kwargs=None,init_state=None,
+                        external=None,external_kwargs=None,is_periodic=True,z_periodicity=None,
+                        ndim=None,seed=None,**kwargs):
+        """
+        Equilibrium point distribution under an arbitrary isotropic pair potential, sampled with
+        NVT Metropolis Monte-Carlo in 2D/3D.
+
+        Unlike the reciprocal-space methods above, which impose a target S(q) at zero temperature,
+        this is a forward model: the interaction is prescribed and the structure is whatever that
+        interaction produces at a finite temperature kT.
+    
+        Parameters
+        ----------
+
+        potential : callable
+            Pair potential u(r,**potential_kwargs) evaluated on an array of pair distances. Any
+            callable of this shape works. See Statistics.py for yukawa_potential_hard,
+            inverse_power_potential, wca_potential, hertzian_potential, lennard_jones_potential,
+            square_well_potential and tabulated_potential.
+
+        kT : float
+            Temperature in units of the energy scale of the potential (kB = 1).
+
+        r_cut : float, optional
+            Interaction range. Pairs beyond r_cut are ignored, so it must be large enough that
+            u(r_cut) is negligible. If None, 4*ax capped at 0.45*min(Lx,Ly).
+
+        potential_kwargs : dict, optional
+            Parameters forwarded to `potential`, e.g. dict(eps=5,kappa=0.5,...).
+
+        init_state : tostada.PointDistribution, optional
+            Starting configuration. If None, a perturbed rectangular lattice is used. A lattice is
+            the safe default for a potential with a hard core: Metropolis never accepts a move that
+            creates an overlap, so a configuration that starts overlap-free stays overlap-free,
+            whereas a poisson process starts with overlaps that can take many sweeps to anneal out.
+            For a soft potential (wca, hertzian, gaussian-like) self.poisson() is equally fine.
+
+        external : callable, optional
+            External field u_ext(pos,**external_kwargs) acting on a single particle. Use
+            Statistics.harmonic_potential for a trap along one axis.
+
+        external_kwargs : dict, optional
+            Parameters forwarded to `external`.
+
+        is_periodic : bool, optional
+            Periodic boundaries along x and y. Default : True
+
+        z_periodicity : bool, optional
+            Periodic boundaries along z. If None, defaults to self.is_3D, so a 3D box is periodic
+            in all three directions. Set False for a confined monolayer held by an external trap.
+            Default : None
+
+        ndim : int, optional
+            Force 2 or 3. If None, uses self.ndim. Set it to 3 when init_state is a distribution
+            that was built flat and given a z-column afterwards, since PointDistribution fixes its
+            own ndim at construction time.
+
+        seed : int, optional
+            Random seed for reproducibility.
+
+        Returns
+        -------
+
+        tostada.PointDistribution object
+
+        The sampler is kept as self.mc, so self.mc.energies, self.mc.acceptance and
+        self.mc.samples remain available after the run.
+
+        kwargs
+        ------
+        Forwarded to MonteCarlo.run(). The useful ones:
+
+        n_sweeps : int
+            Production sweeps. Default : 2000
+        n_equil : int
+            Equilibration sweeps, the only ones during which the step size is tuned. Default : 500
+        delta : float
+            Trial displacement in units of dmean/2. Default : 1.0
+        delta_z : float
+            Separate trial displacement along z, for confined 3D systems.
+        stride : int
+            Store a configuration every `stride` production sweeps in self.mc.samples, for
+            ensemble averages of S(q) or g(r).
+        report_every : int
+            Print energy and acceptance every this many sweeps. 0 silences it.
+        """
+        from tostada.monte_carlo import MonteCarlo
+        if (r_cut is None):
+            r_cut = np.minimum(4.0*self.ax, 0.45*np.min(self.BoxSize[:2]))
+            print ('r_cut undefined. Choosing r_cut = {r}'.format(r=r_cut))
+        if (init_state is None):
+            print ('Initial state undefined. Choosing a perturbed rectangular lattice.')
+            if seed is not None:
+                np.random.seed(seed)
+            pts = self.rect_lattice(noise=0.7)
+        else:
+            pts = init_state
+        z_periodicity = self.is_3D if z_periodicity is None else z_periodicity
+        self.mc = MonteCarlo(pts,potential,kT=kT,r_cut=r_cut,
+                            potential_kwargs=potential_kwargs,
+                            external=external,external_kwargs=external_kwargs,
+                            is_periodic=is_periodic,z_periodicity=z_periodicity,
+                            ndim=self.ndim if ndim is None else ndim,seed=seed)
+        n_sweeps = kwargs.pop('n_sweeps',2000)
+        n_equil  = kwargs.pop('n_equil',500)
+        pointconfig = self.mc.run(n_sweeps=n_sweeps,n_equil=n_equil,**kwargs)
+        return pointconfig     
