@@ -1,5 +1,6 @@
 import os
 os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
+import warnings
 
 from scipy.interpolate import interp1d
 import numpy as np
@@ -36,8 +37,14 @@ class Optimization:
         self.Qmax = Qmax
         self.D0 = self.Distribution.diameter
         self.q_i = 2*jnp.pi/self.Distribution.BoxSize[0]
+        self.verbose = True
 
-    def optimize(self, q_f, maxiter=1000, tol=1e-8, D0=None, positions=None, masked_pos=None, mask_mode = 'radial',**kwargs):
+    def _log(self, msg):
+        """Print progress messages only if self.verbose."""
+        if self.verbose:
+            print(msg)
+
+    def optimize(self, q_f, maxiter=1000, tol=1e-8, D0=None, positions=None, masked_pos=None, mask_mode = 'radial', verbose=None, **kwargs):
         """
         Optimizes the positions of the scatterers to the input Target. 
         
@@ -51,13 +58,16 @@ class Optimization:
             Tolerance for the optimization. Default : 1e-8
         D0 : float, optional
             Distance to which the pair-correlation is required to be zero. Currently used for avoiding overlap. 
-            If None, uses self.diameter. If D0=0, the optimization is un-constrained (no overlap/aggregation constraint).
+            If None, uses the particle diameter of the PointDistribution, so the overlap term is ON unless the diameter is 0.
+            Pass D0=0 explicitly for an un-constrained optimization (no overlap/aggregation constraint).
         positions : ndarray, optional
             Specific positions that need to be optimized. If None, uses positions from self.Distribution. If None, uses self.positions
         masked_pos : ndarray, optional
             Positions that need to be considered for objective function (and gradients) but that are fixed during optimization. Default : None
-        mask_mode : bool, optional
-            Shape of the ROI in the reciprocal space. Currently allowed inputs are 'radial' and 'square'. Default : 'radial'
+        mask_mode : str, optional
+            Shape of the ROI in the reciprocal space: 'radial' (q_i <= |q| < q_f) or 'rect' (|q_x| <= q_f, |q_y| <= q_f2). Default : 'radial'
+        verbose : bool, optional
+            Print progress (ROI size, every 5th iteration, final state). None keeps the current setting (self.verbose, default True).
 
         kwargs
         ------
@@ -69,28 +79,38 @@ class Optimization:
         
         s_trend : str, optional
             Trends for structure factor weights. Possible inputs: 'hard' (hard mask for S(q_i<q<q_f)) and 'soft' (soft mask for S(q_i<q<q_f))
+
+        batch_size : int, optional
+            batch_size_fac for Sk_jax_custom when the ROI is built. Default : 100
+
+        The ROI is (re)built whenever q_f, q_f2, mask_mode, s_trend, D0, g_trend, Qmax or the Target differ from the last build,
+        so repeated calls with new settings are not silently ignored.
         """
+        if verbose is not None:
+            self.verbose = bool(verbose)
         inputs = self.init_positions.flatten() if positions is None else positions.flatten()
         D0 = self.D0 if D0 is None else D0
         self.current_iter=0
-        if not hasattr(self, 'KX_roi'):
-            self.build_roi(q_f, q_f2=kwargs.get('q_f2'), mode=mask_mode,s_trend=kwargs.get('s_trend','hard'),
-                           D0=D0, g_trend=kwargs.get('g_trend','linear'))
+        self.ensure_roi(q_f, q_f2=kwargs.get('q_f2'), mode=mask_mode, s_trend=kwargs.get('s_trend','hard'),
+                        D0=D0, g_trend=kwargs.get('g_trend','linear'), batch_size=kwargs.get('batch_size',100))
         self.masked_pos = (jnp.zeros((0, 2), dtype=jnp.float64) if masked_pos is None  else jnp.asarray(masked_pos, dtype=jnp.float64))
         self._L = jnp.asarray(self.Distribution.BoxSize[:2], dtype=jnp.float64)
-        ub = jnp.c_[jnp.ones(inputs.shape[0]//2)*(self.Distribution.BoxSize[0]/2),
-                    jnp.ones(inputs.shape[0]//2)*(self.Distribution.BoxSize[1]/2)].ravel()
-        lb =jnp.c_[-jnp.ones(inputs.shape[0]//2)*(self.Distribution.BoxSize[0]/2),
-                   -jnp.ones(inputs.shape[0]//2)*(self.Distribution.BoxSize[1]/2)].ravel()
-        bounds=jnp.vstack([lb,ub])
+        # no bounds on the positions: S and the overlap term are periodic, so walls at +-L/2 would only pin
+        # points that want to cross the edge (B20); the result is wrapped back into the box below
         wrapped_objective = lambda inputs: self.objective_with_custom_grad(inputs, D0, **kwargs)
-        opt = ScipyMinimize(fun=wrapped_objective,method='L-BFGS-B',value_and_grad=True,maxiter=maxiter,tol=tol,options=dict({'disp':True}) ,jit=False)
-        result = opt._run(inputs,bounds=bounds) #for scipyminimize
-        optimized = result.params.reshape((-1, 2))
+        opt = ScipyMinimize(fun=wrapped_objective,method='L-BFGS-B',value_and_grad=True,maxiter=maxiter,tol=tol,jit=False)
+        result = opt._run(inputs,bounds=None) #for scipyminimize
+        optimized = self.wrap_positions(result.params.reshape((-1, 2)))
+        result = result._replace(params=optimized.ravel())
         self.opt_positions = optimized
         self.results = result
-        print("Current phi =", result.state)
+        self._log("Current phi = {}".format(result.state))
         return result.state, optimized 
+
+    def wrap_positions(self, positions):
+        """Map positions (N, 2) into the periodic box [-L/2, L/2) of self.Distribution."""
+        L = jnp.asarray([float(b) for b in self.Distribution.BoxSize[:2]], dtype=jnp.float64)
+        return jnp.mod(jnp.asarray(positions, dtype=jnp.float64) + L/2, L) - L/2
 
     def objective_with_custom_grad(self,inputs,D0,**kwargs):
         """
@@ -102,7 +122,7 @@ class Optimization:
         value,grad = self.objective_and_grad(pos, self.masked_pos, self.KX_roi, self.KY_roi, self.T_roi, D0,**kwargs)
         value = value 
         grad = grad 
-        if (np.mod(self.current_iter,5)==0):
+        if (np.mod(self.current_iter,5)==0) and self.verbose:
             print ('Current iteration : {i}, Objective = {ob} with gradient = {gr}'.format(i=self.current_iter,ob=value,gr=np.sum(np.abs(grad)) ))
         return value, grad
 
@@ -198,17 +218,38 @@ class Optimization:
         return dgterm
 
     def mask_Sq(self,Sq,q_f,q_f2=None,mode='radial'):
-        
+        """
+        Zero S outside the ROI. The ROI always contains the first shell |q| = q_i = 2 pi / L and excludes only q = 0.
+        The k-values of Sk_jax_custom are rounded to 4 decimals, so comparing with q_i itself would include or drop the
+        first shell depending on L (B8); the cut at q_i / 2 is unambiguous.
+        """
         qdist = jnp.hypot(Sq[0], Sq[1])
+        q_cut = 0.5*self.q_i
         if (mode=='radial'):
             masked_S = jnp.where(jnp.logical_or((qdist >= q_f),
-                                                (qdist <= self.q_i)), 0, Sq[2])
+                                                (qdist < q_cut)), 0, Sq[2])
         elif (mode=='rect'):
             q_f2 = q_f if q_f2 is None else q_f2
             masked_S = jnp.where(jnp.logical_and(jnp.abs(Sq[0])<=q_f,jnp.abs(Sq[1])<=q_f2 ), Sq[2],0 )
-            #masked_S[qdist<=self.q_i] = 0
-            masked_S = jnp.where(qdist<=self.q_i,0,masked_S)
+            masked_S = jnp.where(qdist < q_cut,0,masked_S)
+        else:
+            raise ValueError("mask_mode must be 'radial' or 'rect', got {!r}".format(mode))
         return masked_S
+
+    def _roi_key(self, q_f, q_f2, mode, s_trend, D0, g_trend):
+        """Everything the ROI depends on; build_roi stores it, ensure_roi compares against it."""
+        f = lambda v: None if v is None else float(v)
+        return (f(q_f), f(q_f2), mode, s_trend, f(D0), g_trend, f(self.Qmax), id(self.Target))
+
+    def ensure_roi(self, q_f, q_f2=None, mode='radial', s_trend='hard', D0=None, g_trend='linear', batch_size=100):
+        """
+        Build the ROI unless it was already built with exactly these settings (and the same Qmax and Target).
+        Returns the ROI indices (self.kroi).
+        """
+        D0 = self.D0 if D0 is None else D0
+        if getattr(self, '_roi', None) != self._roi_key(q_f, q_f2, mode, s_trend, D0, g_trend):
+            self.build_roi(q_f, q_f2=q_f2, mode=mode, s_trend=s_trend, D0=D0, g_trend=g_trend, batch_size=batch_size)
+        return self.kroi
     
     def build_roi(self, q_f, q_f2=None, mode='radial', s_trend='hard', **kwargs):
         """
@@ -223,28 +264,51 @@ class Optimization:
         q_f2 : float, optional
                     q_f along the y direction. 
                 
-        mask_mode : bool, optional
-            Shape of the ROI in the reciprocal space. Currently allowed inputs are 'radial' and 'square'. Default : 'radial'
+        mode : str, optional
+            Shape of the ROI in the reciprocal space: 'radial' (q_i <= |q| < q_f) or 'rect' (|q_x| <= q_f, |q_y| <= q_f2). Default : 'radial'
                 
         s_trend : str, optional
             Trends for structure factor weights. Possible inputs: 'hard' (hard mask for S(q_i<q<q_f)) and 'soft' (soft mask for S(q_i<q<q_f))
-            
+
+        kwargs
+        ------
+        D0 : float, optional
+            Overlap distance for the V(r) table. Default : particle diameter. 0 builds no table.
+        g_trend : str, optional
+            Trend of the overlap weights ('linear', 'linear2', 'exp'). Default : 'linear'
+        batch_size : int, optional
+            batch_size_fac for Sk_jax_custom. Default : 100
+
+        Notes
+        -----
+        The k-grid (and the overlap table built from it) is computed WITHOUT the weights of the PointDistribution: the grid only fixes
+        which k-vectors exist, and the overlap term depends on the positions only.
+        Target values that are NaN mean "not prescribed": these k-vectors are left out of the ROI.
         """
+        if mode not in ('radial', 'rect'):
+            raise ValueError("mask_mode must be 'radial' or 'rect', got {!r}".format(mode))
         bsf = kwargs.get('batch_size', 100)
-        Sq = self.Distribution.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=bsf)
+        dist = self.Distribution
+        if dist.weights is not None:            # grid and overlap table never depend on the weights
+            dist = PointDistribution(np.asarray(dist.positions), dist.diameter, dist.BoxSize)
+        Sq = dist.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=bsf)
         self.Sq = Sq # reuse for Gr
         qdist = jnp.hypot(Sq[0], Sq[1])
+        q_cut = 0.5*self.q_i                    # first shell |q| = q_i always in the ROI, only q = 0 out (B8, see mask_Sq)
         if (mode == 'radial'):                  
-            keep = jnp.logical_and(qdist < q_f, qdist > self.q_i)
+            keep = jnp.logical_and(qdist < q_f, qdist >= q_cut)
         elif (mode == 'rect'):                                   
             q_f2 = q_f if q_f2 is None else q_f2                 
             keep = jnp.logical_and(                              
                 jnp.logical_and(jnp.abs(Sq[0]) <= q_f, jnp.abs(Sq[1]) <= q_f2),
-                qdist > self.q_i)             
+                qdist >= q_cut)             
         keep = jnp.ravel(keep)
         g_trend = kwargs.get('g_trend','linear')
         K = keep.shape[0] 
         D0g = kwargs.get('D0', self.D0)                   
+        if (D0g is not None) and (D0g > 0) and (np.pi/self.Qmax > D0g/3):
+            warnings.warn("Overlap table grid spacing pi/Qmax = {:.3g} is coarser than D0/3 = {:.3g}: the minimum distance D0 is "
+                          "not resolved and will not be enforced. Increase Qmax.".format(float(np.pi/self.Qmax), D0g/3), RuntimeWarning)
         if (D0g is not None) and (D0g > 0):
             Gr = self.Distribution.pair_corr_Sq_jax(Sq)
             wr = self.weights_gterm(jnp.hypot(Gr[1], Gr[0]), D0g, trend=g_trend)
@@ -253,6 +317,11 @@ class Optimization:
         else:
             self._Vtab = None
         idx = jnp.where(keep)[0]
+        if self.Target is not None:             # NaN target = not prescribed: leave these k-vectors out
+            prescribed = ~np.isnan(np.ravel(np.asarray(self.Target[2]))[np.asarray(idx)])
+            if not prescribed.any():
+                raise ValueError("The target is not set anywhere in the ROI (only NaN).")
+            idx = idx[jnp.asarray(prescribed)]
         self.kroi = idx
         self.KX_roi = jnp.ravel(Sq[0])[idx].astype(jnp.float64)
         self.KY_roi = jnp.ravel(Sq[1])[idx].astype(jnp.float64)
@@ -264,8 +333,63 @@ class Optimization:
             self.W_roi = self.weights_sterm(None, Sq=[self.KX_roi, self.KY_roi],
                 dmean=self.Distribution.dmean, trend=s_trend).astype(jnp.float64)
         self.sumW_roi = jnp.sum(self.W_roi)
-        print("ROI: {m} of {t} k-points".format(m=idx.shape[0], t=K)) 
+        self._roi = self._roi_key(q_f, q_f2, mode, s_trend, D0g, g_trend)
+        self._log("ROI: {m} of {t} k-points".format(m=idx.shape[0], t=K))
         return idx 
+
+    # ------------------------------------------------------------------------------------------------
+    # Evaluation on the ROI
+    # ------------------------------------------------------------------------------------------------
+
+    def S_roi(self, positions=None, weights=None):
+        """
+        Structure factor S(q) = |sum_j w_j exp(i q.r_j)|^2 / N on the ROI vectors (after build_roi), computed with Sk_jax_custom
+        on the same grid the ROI was taken from.
+
+        Parameters
+        ----------
+        positions : ndarray (N, 2), optional
+            All positions (with masked points: [free, masked]). Default : positions of self.Distribution.
+        weights : ndarray (N,), optional
+            Real or complex weights. Default : all 1.
+
+        Notes
+        -----
+        Sk_jax_custom uses exp(+i q.r); S(-q) is obtained with np.conj(weights). Computed in float32 (relative error ~1e-5).
+        """
+        pos = np.asarray(self.Distribution.positions if positions is None else positions)[:, :2]
+        dist = PointDistribution(pos, 0.0, self.Distribution.BoxSize, weights=weights)
+        grid = dist.Sk_jax_custom(kmax=self.Qmax, batch_size_fac=1)
+        return np.ravel(np.asarray(grid[2]))[np.asarray(self.kroi)]
+
+    def phi_S(self, positions=None, weights=None):
+        """
+        Target part of the objective, sum_q W (S - T)^2 / sum_q W over the ROI, without the overlap term.
+        The overlap term is measured relative to a random pattern and can be negative, so only phi_S tells how well the target is met.
+        Arguments as in S_roi.
+        """
+        S = self.S_roi(positions, weights)
+        W = np.asarray(self.W_roi)
+        return float(np.sum(W*(S - np.asarray(self.T_roi))**2)/np.sum(W))
+
+    def roi_image(self, values):
+        """
+        Place one value per ROI vector into a 2D image for plotting (NaN outside the ROI).
+
+        Returns
+        -------
+        image : ndarray (2M+1, 2M+1)
+        imshow_kw : dict
+            origin and extent, use as ax.imshow(image, **imshow_kw).
+        """
+        dq = 2*np.pi/float(self.Distribution.BoxSize[0])
+        ix = np.rint(np.asarray(self.KX_roi)/dq).astype(int)
+        iy = np.rint(np.asarray(self.KY_roi)/dq).astype(int)
+        M = int(np.abs(np.concatenate([ix, iy])).max())
+        image = np.full((2*M + 1, 2*M + 1), np.nan)
+        image[iy + M, ix + M] = np.asarray(values)
+        e = (M + 0.5)*dq
+        return image, dict(origin="lower", extent=(-e, e, -e, e))
     
     def build_vtable(self, u, qdist, D0g, nr=4000, nbin=4000):
         """
@@ -290,7 +414,7 @@ class Optimization:
         dV  = np.gradient(V, r)
         self._Vtab  = (jnp.asarray(r), jnp.asarray(V), jnp.asarray(dV))
         self._r_cut = float(rc)
-        print("V(r): V(0) = {v:.4e}, support r_cut = {c:.4f} (D0 = {d})".format(v=float(V[0]), c=rc, d=D0g))
+        self._log("V(r): V(0) = {v:.4e}, support r_cut = {c:.4f} (D0 = {d})".format(v=float(V[0]), c=rc, d=D0g))
         
     def objective_and_grad(self,pos, masked_pos, KX, KY, T,D0,**kwargs):
         """ 

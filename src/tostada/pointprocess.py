@@ -40,30 +40,31 @@ class Pointprocess:
             return [L[0], L[1], L[2]*self.is_3D]
         raise ValueError(f"BoxSize must have 1, 2 or 3 entries, got {L.size}.") 
     
-    def poisson(self,seed=None,is_periodic=True):
+    def poisson(self,seed=None,is_periodic=True,n=None):
         """
         Generate a poisson-type point distribution in 2D/3D with/without periodic boundaries. The points are uncorrelated.
 
         Parameters
         ----------
 
-        seed : int, optional
-            Random seed for reproducibility
+        seed : int or numpy.random.Generator, optional
+            Random seed for reproducibility. A local generator (numpy.random.default_rng) is used, so the global numpy
+            random state is left untouched.
         
         is_periodic : bool, optional
-            Condition for periodic boundaries. Default : True.
+            Condition for periodic boundaries. Default : True. The points are drawn inside the box [-L/2, L/2) in both cases.
+
+        n : int, optional
+            Exact number of points. Default : self.estimated_particles = int(density * volume), which can lose a point to
+            rounding (e.g. L = sqrt(N) gives L*L slightly below N).
         """
-        if seed is not None:
-            np.random.seed(seed)
-        coords = np.random.uniform(-1,1,[self.estimated_particles,len(self.BoxSize)]) # since numbers are uncorrelated, the pts can be generated in 3D regardless
-        coords = coords*np.array(self.BoxSize) # if Lz=0, the z will be forced to 0.
-        L = np.array(self.BoxSize, dtype=float)
-        Lsafe = np.where(L > 0, L, 1.0) 
-        if (is_periodic==True):
-            pointconfig = PointDistribution(np.mod(coords,Lsafe) - L/2,self.diameter,self.BoxSize)
-        else:
-            pointconfig = PointDistribution(coords,self.diameter,self.BoxSize) 
-        return pointconfig
+        rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
+        n = self.estimated_particles if n is None else int(n)
+        L = np.array(self.BoxSize, dtype=float)[:self.ndim]
+        coords = rng.uniform(-L/2, L/2, (n, self.ndim))         # uniform inside the box; periodic or not only matters for later use
+        if self.ndim == 2:
+            coords = np.hstack([coords, np.zeros((n, 1))])
+        return PointDistribution(coords,self.diameter,self.BoxSize)
 
     def hyperplane_intersection(self, seed=None):
         """

@@ -102,6 +102,16 @@ class Visualize:
         
         share_scale : bool
             With several distributions, force one colour normalisation across all panels so the colours are actually comparable. Default : True        
+
+        kwargs (2D point distributions)
+        ------
+        edgecolor : matplotlib color, optional
+            Outline of the particle disks; 'none' for no outline. Default : 'k'
+        title : str, optional
+            Axes title. Default : 'Point Distribution, mean interparticle distance = ...'
+        units : str, optional
+            Length unit in the axis labels (LaTeX string, e.g. a mean-distance symbol). Default : micrometres
+        Remaining kwargs go to ax.scatter (e.g. s=0 to show only the disks).
         """
         n = len(self.distributions)
         if (n > 1) and (ax is None):
@@ -212,17 +222,21 @@ class Visualize:
         if view3D:
             if (ndim == 3):
                 return self._plot_points_3D(ax, facecolor, **kwargs)
+        edgecolor = kwargs.pop('edgecolor', 'k')
+        title = kwargs.pop('title', None)
+        units = kwargs.pop('units', None)
         ax.scatter(self.distribution.positions[:,0], self.distribution.positions[:,1],**kwargs)
 
         patches = [Circle((xi, yi), radius=self.distribution.diameter/2) for xi, yi in zip(self.distribution.positions[:,0], self.distribution.positions[:,1])]
         collection = PatchCollection(patches,
                                     facecolor=facecolor,
-                                    edgecolor='k',
+                                    edgecolor=edgecolor,
                                     alpha=1)
         ax.add_collection(collection)
-        ax.set_title('Point Distribution, mean interparticle distance = {D}'.format(D=self.distribution.dmean))
-        ax.set_xlabel('X ($\\mathrm{\\mu}$m)',fontsize=15)
-        ax.set_ylabel('Y ($\\mathrm{\\mu}$m)',fontsize=15)
+        ax.set_title('Point Distribution, mean interparticle distance = {D}'.format(D=self.distribution.dmean) if title is None else title)
+        units = '$\\mathrm{\\mu}$m' if units is None else units
+        ax.set_xlabel('X ({u})'.format(u=units),fontsize=15)
+        ax.set_ylabel('Y ({u})'.format(u=units),fontsize=15)
         return ax
 
     def _plot_phasedistribution(self,ax,cmap,**kwargs):

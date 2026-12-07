@@ -54,6 +54,9 @@ class PointDistribution:
             self.BoxSize = [self.BoxSize,self.BoxSize,self.is_3D*self.BoxSize]
         elif (len(self.BoxSize)==2):
             self.BoxSize = [self.BoxSize[0],self.BoxSize[1],0]
+        # plain Python floats: numpy scalars would silently promote float32 JAX arithmetic (e.g. in pair_corr_Sq_jax) to float64,
+        # so the same box would give slightly different results depending on how it was passed in
+        self.BoxSize = [float(b) for b in self.BoxSize]
         self.Lx = np.max(self.positions[:,0]) - np.min(self.positions[:,0]) #may not be equal to BoxSize
         self.Ly = np.max(self.positions[:,1]) - np.min(self.positions[:,1]) #may not be equal to BoxSize
         self.Lz = np.max(self.positions[:,2]) - np.min(self.positions[:,2]) #will be zero if is_3D=False
@@ -79,10 +82,36 @@ class PointDistribution:
         """
         positions = self.positions[:,:3] if self.is_3D else self.positions[:,:2]
         if (is_periodic):
-            tree = cKDTree(positions, boxsize=[self.BoxSize[0],self.BoxSize[1],self.BoxSize[2]*z_periodicity])
+            # cKDTree needs one box entry per coordinate and coordinates in [0, L); TOSTADA boxes are centred
+            box = [self.BoxSize[0], self.BoxSize[1]] + ([self.BoxSize[2]] if self.is_3D else [])
+            box = np.asarray(box, dtype=float)
+            if self.is_3D and not z_periodicity:
+                box[2] = 0.0                                   # 0 = no periodicity along z for cKDTree
+            shift = np.where(box > 0, box/2, 0.0)
+            wrapped = np.where(box > 0, np.mod(positions + shift, np.where(box > 0, box, 1.0)), positions)
+            tree = cKDTree(wrapped, boxsize=np.where(box > 0, box, np.inf))
+            positions = wrapped
         else:
             tree = cKDTree(positions)
         return tree, positions 
+
+    def min_distance(self, is_periodic=True):
+        """
+        Smallest pair distance between any two particles.
+
+        Parameters
+        ----------
+        is_periodic : bool
+            Use the minimum-image convention of the periodic box. Default : True
+
+        Returns
+        -------
+        float
+            Smallest distance r_min. Useful to check an overlap constraint, e.g. r_min >= D0 after an optimization.
+        """
+        tree, _ = self.build_tree(is_periodic=is_periodic)
+        dist, _ = tree.query(tree.data, k=2)
+        return float(dist[:, 1].min())
 
     def save(self, filename):
         """
@@ -142,9 +171,12 @@ class PointDistribution:
         rng = np.random.default_rng(seed)
         pos = np.asarray(self.positions, dtype=float)
         keep = pos.max(axis=0) - pos.min(axis=0) > 0 
+        if not self.is_3D and pos.shape[1] == 3:
+            keep[2] = False                     # 2D: the z column is always zero, drop it silently
         if not keep.all():
-            warnings.warn("dropping {} constant coordinate column(s); treating the data "
-                        "as {}D.".format(int((~keep).sum()), int(keep.sum())), RuntimeWarning)
+            if keep.sum() < self.ndim:          # warn only if a real coordinate is constant
+                warnings.warn("dropping {} constant coordinate column(s); treating the data "
+                            "as {}D.".format(int((~keep).sum()), int(keep.sum())), RuntimeWarning)
             pos = pos[:, keep]
         d = pos.shape[1]
         L = np.broadcast_to(np.asarray(self.BoxSize, dtype=float).ravel()[:d], (d,))
@@ -609,7 +641,7 @@ class PointDistribution:
         KX = jnp.ravel(kx_grid)
         KY = jnp.ravel(ky_grid)
         Sk_chunks = []
-        batch_size = int(KX.shape[0]/(batch_size_fac*self.ndim))#,dtype=jnp.int32) #3D needs smaller batch for GPU-memory limit
+        batch_size = max(1, int(KX.shape[0]/(batch_size_fac*self.ndim))) # at least 1, small grids would give 0; 3D needs smaller batch for GPU-memory limit
         for i in range(0, KX.shape[0], batch_size):
             KX_chunk = KX[i:i+batch_size]
             KY_chunk = KY[i:i+batch_size]
@@ -681,7 +713,7 @@ class PointDistribution:
         KX = jnp.ravel(kx_grid)
         KY = jnp.ravel(ky_grid)
         nk_chunks = []
-        batch_size = int(KX.shape[0]/(10*self.ndim)) #3D needs smaller batch for GPU-memory limit
+        batch_size = max(1, int(KX.shape[0]/(10*self.ndim))) #3D needs smaller batch for GPU-memory limit
         for i in range(0, KX.shape[0], batch_size):
             KX_chunk = KX[i:i+batch_size]
             KY_chunk = KY[i:i+batch_size]
@@ -877,7 +909,7 @@ class PointDistribution:
             out.append(np.c_[h_d, c_d])
         return np.asarray(out)
     
-    def overlap(self,D0,custom_pos=None):
+    def overlap(self,D0,custom_pos=None,is_periodic=False):
         """
         Checks for overlapping particles in 2D/3D. 
         
@@ -885,6 +917,8 @@ class PointDistribution:
         ----------
         D0 : float
             Distance for sorting. 
+        is_periodic : bool, optional
+            Use the minimum-image convention, so pairs across the box edge count too. Default : False
 
         Returns
         -------
@@ -895,6 +929,10 @@ class PointDistribution:
         """
         custom_pos = custom_pos if custom_pos is not None else self.positions
         delta = custom_pos[:,np.newaxis,:] - custom_pos[np.newaxis,:,:]
+        if is_periodic:
+            L = np.asarray(self.BoxSize[:delta.shape[2]], dtype=float)
+            Lsafe = np.where(L > 0, L, 1.0)
+            delta = delta - np.where(L > 0, L, 0.0)*np.round(delta/Lsafe)   # minimum image
         cdist = np.linalg.norm(delta,axis=2)
         _cdist=np.where(cdist<=D0,cdist,0)
         obj = np.sum(_cdist)

@@ -39,9 +39,10 @@ def angular_average(data,dkx):
     k1dbins=np.arange(dkx,(nkx+0.5)*dkx,dkx) #1D bins
     S_ks,S_kk,binindex=binned_statistic(data_avg[:,0],data_avg[:,1],statistic="mean",bins=k1dbins)
     S_kk,S_kktmp,binindextmp=binned_statistic(data_avg[:,0],data_avg[:,0],statistic="mean",bins=k1dbins)
-    data_avg=np.zeros((len(k1dbins)-2,2))
-    data_avg[:,0]=S_kk[:-1]
-    data_avg[:,1]=S_ks[:-1]
+    # keep every ring, including the last one up to nkx*dkx (B13: it used to be dropped)
+    data_avg=np.zeros((len(k1dbins)-1,2))
+    data_avg[:,0]=S_kk
+    data_avg[:,1]=S_ks
     return data_avg
     
 def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
@@ -1014,3 +1015,70 @@ class Morphology:
                     rr, cc = draw.polygon( (polygon[:, 0] )/resolution, (polygon[:, 1] ) /resolution, shape=shape)
                     label_img[rr, cc] = 1
             return label_img
+
+def symmetric_bound(KX, KY, T, L, W=None):
+    r"""
+    Lower bound of the target term phi_S when S(-q) = S(q) holds (no weights or real weights).
+
+    For a pair of prescribed vectors +-q, (S - T(q))^2 + (S - T(-q))^2 is smallest at S = (T(q) + T(-q))/2, so
+    phi_S >= phi_min = mean(((T(q) - T(-q))/2)^2), averaged with the ROI weights W. Vectors whose partner -q is not
+    prescribed do not contribute (S(-q) is free there). Complex weights can break S(-q) = S(q) and go below this bound.
+
+    Parameters
+    ----------
+    KX, KY, T : 1D arrays
+        ROI vectors and target (e.g. ``opt.KX_roi``, ``opt.KY_roi``, ``opt.T_roi``).
+    L : float
+        Box length; the vectors lie on the grid 2 pi / L * (n_x, n_y).
+    W : 1D array, optional
+        ROI weights (``opt.W_roi``). Default : all equal.
+
+    Returns
+    -------
+    phi_min : float
+    T_sym : ndarray
+        Symmetrised target (T(q) + T(-q))/2 (T(q) where -q is not prescribed).
+    unpaired : int
+        Number of vectors without a prescribed partner.
+    """
+    kx = np.asarray(KX, float)
+    ky = np.asarray(KY, float)
+    t = np.asarray(T, float)
+    w = np.ones_like(t) if W is None else np.asarray(W, float)
+    dq = 2*np.pi/L
+    ix = np.rint(kx/dq).astype(int)
+    iy = np.rint(ky/dq).astype(int)
+    index = {(a, b): i for i, (a, b) in enumerate(zip(ix, iy))}
+    partner = np.array([index.get((-a, -b), -1) for a, b in zip(ix, iy)])
+    t_minus = np.where(partner >= 0, t[partner], t)
+    phi_min = float(np.sum(w*((t - t_minus)/2)**2)/np.sum(w))
+    return phi_min, (t + t_minus)/2, int(np.sum(partner < 0))
+
+
+def ring_mean(values, k, edges, mask=None):
+    """
+    Mean of ``values`` over rings edges[i] < k <= edges[i+1], using only the vectors selected by ``mask``.
+    Unlike angular_average (which works on a full grid), this works on any list of vectors, e.g. only the prescribed ones of a ROI.
+
+    Parameters
+    ----------
+    values, k : 1D arrays
+        One value and one |q| per vector.
+    edges : 1D array
+        Ring edges.
+    mask : 1D bool array, optional
+        Vectors to include. Default : all.
+
+    Returns
+    -------
+    ndarray (len(edges) - 1,)
+        Ring means; NaN for empty rings.
+    """
+    values = np.asarray(values)
+    k = np.asarray(k)
+    mask = np.ones(k.shape, bool) if mask is None else np.asarray(mask, bool)
+    out = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        sel = mask & (k > lo) & (k <= hi)
+        out.append(values[sel].mean() if np.any(sel) else np.nan)
+    return np.array(out)
