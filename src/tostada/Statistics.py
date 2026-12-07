@@ -647,6 +647,144 @@ def harmonic_potential(pos,A,r0=0,axis=2):
     coord = pos[axis]
     return 0.5 * A * (coord-r0)**2
 
+def inverse_power_potential(x, eps, sigma, n, r_c):
+    """
+    Inverse-power-law repulsion, eps*(sigma/r)^n, cut and shifted to zero at r_c.
+ 
+    A one-parameter family spanning most of the soft-repulsive reference systems
+    used in hyperuniformity studies: n=1 is the Coulomb one-component plasma,
+    n=3 the dipolar interaction, n=6 the van der Waals repulsion, and large n
+    approaches hard spheres.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Strength of the interaction.
+    sigma : float
+        Length scale of the interaction, typically the particle diameter.
+    n : float
+        Exponent of the power law. Larger n is a harder interaction.
+    r_c : float
+        Critical length beyond which the distances are ignored.
+    """
+    x = np.asarray(x, dtype=float)
+    u = eps * np.power(sigma / np.where(x > 0, x, 1e-12), n)
+    return np.where(x < r_c, u - eps * (sigma / r_c) ** n, 0.0)
+ 
+def wca_potential(x, eps, sigma):
+    """
+    Weeks-Chandler-Andersen potential: the Lennard-Jones core cut and shifted at
+    its minimum, so the interaction is purely repulsive and continuous. The
+    standard reference fluid, i.e. what disorder looks like with no attraction
+    and no long-range correlation. The range is fixed at 2**(1/6)*sigma.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Strength of the interaction.
+    sigma : float
+        Length scale of the interaction, typically the particle diameter.
+    """
+    x = np.asarray(x, dtype=float)
+    r_c = 2.0 ** (1.0 / 6.0) * sigma
+    s6 = np.power(sigma / np.where(x > 0, x, 1e-12), 6)
+    return np.where(x < r_c, 4.0 * eps * (s6 ** 2 - s6) + eps, 0.0)
+ 
+def hertzian_potential(x, eps, sigma):
+    """
+    Hertzian contact repulsion, eps*(1-r/sigma)^(5/2) for overlapping particles
+    and zero beyond contact. The finite-energy soft-sphere model of the jamming
+    community (foams, emulsions, soft colloids), and the other classic route to
+    near-hyperuniform configurations.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Strength of the interaction at full overlap.
+    sigma : float
+        Contact distance, i.e. the sum of the two particle radii.
+    """
+    x = np.asarray(x, dtype=float)
+    return np.where(x < sigma, eps * np.power(np.clip(1.0 - x / sigma, 0.0, None), 2.5), 0.0)
+ 
+def lennard_jones_potential(x, eps, sigma, r_c):
+    """
+    Lennard-Jones 12-6 potential, cut and shifted to zero at r_c. The attractive
+    tail drives clustering and condensation, giving the non-hyperuniform
+    counterpart to the purely repulsive potentials above.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Depth of the potential well.
+    sigma : float
+        Distance at which the potential crosses zero.
+    r_c : float
+        Critical length beyond which the distances are ignored.
+    """
+    x = np.asarray(x, dtype=float)
+    s6 = np.power(sigma / np.where(x > 0, x, 1e-12), 6)
+    sc = np.power(sigma / r_c, 6)
+    return np.where(x < r_c, 4.0 * eps * (s6 ** 2 - s6) - 4.0 * eps * (sc ** 2 - sc), 0.0)
+ 
+def square_well_potential(x, eps, sigma, lam):
+    """
+    Hard core of diameter sigma with a square well of depth eps out to lam*sigma.
+    The simplest short-range attraction, and a minimal model of depletion in a
+    colloid-polymer mixture, where lam-1 plays the role of the polymer size.
+    The discontinuity is harmless in Monte-Carlo, unlike in molecular dynamics.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Depth of the well. Positive eps is an attraction.
+    sigma : float
+        Hard-core diameter. Pairs closer than this are rejected.
+    lam : float
+        Width of the well in units of sigma. Must be larger than 1.
+    """
+    x = np.asarray(x, dtype=float)
+    return np.where(x < sigma, 1e10, np.where(x < lam * sigma, -eps, 0.0))
+ 
+def tabulated_potential(r_table, u_table):
+    """
+    Turn a numerically known potential into a callable u(x) of the same shape as
+    the analytic potentials above. Linearly interpolates (r_table, u_table) and
+    returns zero beyond the end of the table.
+ 
+    Use this for a potential that only exists as data: measured from an
+    experiment, inverted from a pair correlation function, or obtained by
+    transforming a reciprocal-space potential back to real space.
+ 
+    Parameters
+    ----------
+    r_table : ndarray
+        Monotonically increasing distances.
+    u_table : ndarray
+        Potential energy at each distance in r_table.
+ 
+    Returns
+    -------
+    u : callable
+        Function u(x) evaluating the tabulated potential at distances x.
+    """
+    r_table = np.asarray(r_table, dtype=float)
+    u_table = np.asarray(u_table, dtype=float)
+    def u(x):
+        return np.interp(np.asarray(x, dtype=float), r_table, u_table,
+                         left=u_table[0], right=0.0)
+    return u
+
 class Morphology:
     """
     Evaluate the morphological properties of the distribution. Discrete objects/voids are detected by first finding contours and later approximating each with a closed polygon.
