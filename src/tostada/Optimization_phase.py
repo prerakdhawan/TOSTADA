@@ -10,9 +10,30 @@ class Optimization_phase:
     """
     Constructs an optimizer class for a reciprocal-space optimization of PhaseDistributions. 
     Uses Topology-Optimization style LBFGS optimization with sigmoid for binarization.
-    Implemented for 2D/3D PhaseDistributions. TODO : Test for 3D.
+    Implemented for 2D/3D PhaseDistributions. 
     """
-    def __init__(self,Distribution,q_f,Target=None, s_trend='hard',filter_radius=None):
+    _DEFAULTS = dict(beta_start=1.0, beta_end=500.0, beta_growth=2.0,
+                     gamma_min=1e-2, gamma_end=0.05, lam_v=10.0,
+                     n_stages=6, maxcor=5, tol_rounds=20, hard_threshold=None)
+
+    @staticmethod
+    def w_stealthy(q_f):
+        """w = 1 for |q| <= q_f, else 0."""
+        return lambda q: jnp.where(q <= q_f, 1.0, 0.0)
+
+    @staticmethod
+    def w_band(q_f, q_hi, w_hi=0.05):
+        """Band-limited stealthy: suppress below q_f and (weakly) above q_hi.
+        Narrow annulus -> stripes. w_hi stays small because sharp interfaces need
+        high-q content, so strong suppression there fights binarization."""
+        return lambda q: jnp.where(q <= q_f, 1.0, 0.0) + w_hi*jnp.where(q >= q_hi, 1.0, 0.0)
+
+    @staticmethod
+    def w_soft(q_f):
+        """Gaussian taper inside the exclusion zone."""
+        return lambda q: jnp.exp(-((q/q_f)**2)) * jnp.where(q <= q_f, 1.0, 0.0)
+
+    def __init__(self,Distribution,q_f=None,Target=None, s_trend='hard',filter_radius=None, weights=None): 
         """
         Parameters
         ----------
@@ -41,14 +62,28 @@ class Optimization_phase:
         _fz   = getattr(Distribution, 'fftz', None)
         if _fz is not None:
             _axes.append(_fz)
-        self._qgrid = jnp.meshgrid(*[jnp.asarray(a) for a in _axes])
+        self._qgrid = jnp.meshgrid(*[jnp.asarray(a) for a in _axes], indexing='ij') 
         self._qdist = jnp.sqrt(sum(q**2 for q in self._qgrid))
-        self._zone_mask = jnp.where(self._qdist <= q_f, 1.0, 0.0)
-        if s_trend == 'soft':
-            self._weights = jnp.exp(-((self._qdist/q_f)**2)) * self._zone_mask
-        else:
-            self._weights = self._zone_mask
+        self._qgrid = None 
+        assert self._qdist.shape == self.init_image.shape, \
+            "frequency axes do not match image shape — check fftx/ffty/fftz order"
+        if weights is None:
+            if q_f is None:                           
+                raise ValueError("give q_f, or a weights array/callable")
+            weights = self.w_soft(q_f) if s_trend == 'soft' else self.w_stealthy(q_f)
+        self._weights = jnp.asarray(weights(self._qdist) if callable(weights) 
+                                    else weights, dtype=jnp.float64) 
+        self._inner_mask = (jnp.where(self._qdist <= q_f, 1.0, 0.0) if q_f is not None  # changed — diagnostics region only
+                            else jnp.where(self._weights >= 0.999*self._weights.max(), 1.0, 0.0))
+        self.Target = (jnp.zeros_like(self._qdist) if Target is None 
+                       else jnp.asarray(Target(self._qdist) if callable(Target) else Target,
+                                        dtype=jnp.float64)) 
         self._weight_sum = jnp.sum(self._weights)
+        if q_f is not None: 
+            _frac = float(jnp.mean(self._qdist <= q_f))                      # new line
+            if not (0.0 < _frac < 0.95):              
+                raise ValueError(f"exclusion zone covers {_frac:.1%} of modes "
+                                 f"(|q|max = {float(self._qdist.max()):.3g}); check units of q_f")  # new line
         self.Q_feature = None
         self._filter_gain = 1.0
         if filter_radius is not None:
@@ -128,9 +163,7 @@ class Optimization_phase:
 
         """
         Xq = self._spectraldensity_jax(image)#, self.Distribution)
-        Xq_masked  = Xq * self._zone_mask
-        _Target = jnp.zeros_like(Xq_masked) if self.Target is None else self.Target*self._zone_mask
-        phi = (jnp.sum(self._weights * (Xq_masked-_Target) ** 2) / (self._weight_sum + 1e-12)) 
+        phi = (jnp.sum(self._weights * (Xq-self.Target) ** 2) / (self._weight_sum + 1e-12))  # changed — w(q) carries the support, so no masking; Target is full-grid
         if target_volume is not None:  
             phi = phi / (target_volume * (1.0 - target_volume)) ** 2  
             phi = phi + lam_v * (jnp.mean(image) - target_volume) ** 2 
@@ -146,7 +179,17 @@ class Optimization_phase:
         m = jnp.mean(f)
         return jnp.clip(m + (f - m) * gain, 0.0, 1.0)
 
-    def optimize(self, maxiter=1000, binarize=False, beta_start=1.0, beta_end=500.0,target_volume=0.5,**kwargs):
+    def _spec_of(self, I_flat, beta, x0, target_volume=None): 
+        img = I_flat.reshape(self.init_image.shape)   
+        if self.Q_feature is not None:                
+            img = self._density_filter(img, self.Q_feature, self._filter_gain) 
+        if beta is not None:                          
+            img = self.tanh_binarize(img, beta=beta, x0=x0)
+        Xq = self._spectraldensity_jax(img)           
+        s = float(jnp.sum(self._weights*(Xq-self.Target)**2)/(self._weight_sum+1e-12))
+        return s if target_volume is None else s/(target_volume*(1.0-target_volume))**2 
+
+    def optimize(self, target_volume=0.5, binarize=True, tol=None, effort=1.0, **advanced):  
         '''
         Optimizer (using L-BFGS-B) for the phase distribution image. Optionally binarizes the image using a sigmoid function with annealing.
 
@@ -172,17 +215,21 @@ class Optimization_phase:
         phase_opt : PhaseDistribution 
 
         '''
+        if set(advanced) - set(self._DEFAULTS):
+            raise TypeError(f"unknown option(s): {sorted(set(advanced)-set(self._DEFAULTS))}") 
+        p = dict(self._DEFAULTS); p.update(advanced)         
+        beta_start, beta_end = p['beta_start'], p['beta_end'] 
+        beta_growth = p['beta_growth']
+        gamma_min = p['gamma_min']
+        gamma_end = p['gamma_end']
+        lam_v = p['lam_v']
+        n_stages = p['n_stages']
+        early_maxiter = int(200*effort) 
+        final_maxiter = int(300*effort)
+        hard_threshold = binarize if p['hard_threshold'] is None else p['hard_threshold']  
         self._beta_state = [beta_start]
         self._call_count = [0]
         self._gamma_state = [0.0]
-        beta_growth = kwargs.get('beta_growth',2.0)
-        gamma_min = kwargs.get('gamma_min', 1e-4)     #!
-        gamma_end = kwargs.get('gamma_end', 0.1)    #!
-        lam_v = kwargs.get('lam_v', 1e-1) #!
-        n_stages = kwargs.get('n_stages', 6) #!
-        early_maxiter = kwargs.get('early_maxiter', 60)
-        final_maxiter = kwargs.get('final_maxiter', min(maxiter, 300))
-        hard_threshold = kwargs.get('hard_threshold', False) #!
         x0 = self.Distribution.volumefraction
         x0 = float(np.quantile(self.init_image, 1.0 - target_volume))
         if self.Q_feature is not None:
@@ -217,14 +264,10 @@ class Optimization_phase:
             _b = 0.0 if self._beta_state[0] is None else self._beta_state[0] 
             return _vg(I_flat, jnp.float64(_b), jnp.float64(self._gamma_state[0]))
         
-        _b0 = 0.0 if betas[0] is None else betas[0]
-        _f0, _g0 = _vg(I_flat, jnp.float64(_b0), jnp.float64(gammas[0]))
-        f_scale = float(jnp.abs(_f0))
-        g_scale = float(jnp.max(jnp.abs(_g0)))
 
         lb     = jnp.zeros(N)
         ub     = jnp.ones(N)
-        bounds = bounds = (lb, ub) #jnp.vstack([lb, ub])
+        bounds = (lb, ub) #jnp.vstack([lb, ub])
         for k, (beta_k, gamma_k) in enumerate(zip(betas, gammas)):
             _last = (k == len(betas) - 1) 
             _mi   = final_maxiter if _last else early_maxiter
@@ -240,10 +283,9 @@ class Optimization_phase:
                 tol            = None,
                 jit            = False,
                 options        = {
-                    'disp'  : False,#True,
-                    'ftol'  : max((1e-10 if _last else 1e-7) * f_scale, 1e-16),
-                    'gtol'  : max((1e-6  if _last else 1e-4) * g_scale, 1e-16),
-                    'maxcor' : 5
+                    'ftol'  : 0.0,
+                    'gtol'  : 0.0, 
+                    'maxcor' : p['maxcor']
                 },
                 callback       = callback,   # called once per iteration by scipy
             )
@@ -251,26 +293,47 @@ class Optimization_phase:
             self.result  = opt.run(I_flat, bounds=bounds)
 
             I_flat        = self.result.params
+            _rounds = 0
+            if _last and tol is not None:                     
+                for _r in range(p['tol_rounds']):             
+                    if self._spec_of(I_flat, beta_k if binarize else None, x0, target_volume) <= tol: 
+                        break                                 
+                    self.result = opt.run(I_flat, bounds=bounds)
+                    I_flat      = self.result.params          
+                    _rounds     = _r + 1                      
             img_k = I_flat.reshape(self.init_image.shape)
             if self.Q_feature is not None: 
                 img_k = self._density_filter(img_k, self.Q_feature,self._filter_gain) 
             if binarize:
                 img_k = self.tanh_binarize(img_k, beta=beta_k, x0=x0)
 
-            Xq_k  = self._spectraldensity_jax(img_k) 
-            _spec = float(jnp.sum(self._weights * (Xq_k*self._zone_mask)**2)
+            Xq_k  = self._spectraldensity_jax(img_k)
+            _spec = float(jnp.sum(self._weights * (Xq_k-self.Target)**2)  
                           / (self._weight_sum + 1e-12)
                           / (target_volume*(1.0-target_volume))**2)
+            _chi_in  = float(jnp.max(Xq_k * self._inner_mask)) #!new 
+            _chi_avg = float(jnp.mean(Xq_k)) #! new
             self.history.append(dict( current_obj = _spec,
                                      stage=k, beta=beta_k, gamma=gamma_k,
                                      maxiter=self._call_count[0],
+                                     max_chi_zone = _chi_in, #! new
+                                     chi_ratio=_chi_in/max(_chi_avg,1e-30), #!new
                                      M_nd=float(100.0 * jnp.mean(4.0 * img_k * (1.0 - img_k))),
+                                     restarts=_rounds,        
                                      vf=float(jnp.mean(img_k)), vf_drift=float(jnp.mean(img_k)) - target_volume))
             print(self.history[-1])
+            if (binarize and not _last and self._call_count[0] == 0
+                    and self.history[-1]['M_nd'] < 1e-6):
+                print(f"  projection saturated at stage {k}; skipping {len(betas)-k-1} stage(s)")
+                break                                         
         final_image = np.array(img_k)
         if hard_threshold:
-            thr = np.quantile(final_image, 1.0 - target_volume) 
-            final_image = (final_image > thr).astype(np.float32)
+            _flat = final_image.ravel() 
+            _k    = int(round(target_volume * _flat.size))    
+            _out  = np.zeros_like(_flat)                      
+            if _k > 0:                                        
+                _out[np.argsort(_flat, kind='stable')[::-1][:_k]] = 1.0
+            final_image = _out.reshape(final_image.shape)     
         self.opt_image       = final_image
         phase_opt = PhaseDistribution(final_image, self.Distribution.resolution)
         return phase_opt
