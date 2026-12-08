@@ -35,7 +35,7 @@ class Optimization:
         self.Target = Target
         self.Qmax = Qmax
         self.D0 = self.Distribution.diameter
-        self.q_i = 2*jnp.pi/self.Distribution.BoxSize[0]
+        self.q_i = 0.5*2*jnp.pi/self.Distribution.BoxSize[0]
 
     def optimize(self, q_f, maxiter=1000, tol=1e-8, D0=None, positions=None, masked_pos=None, mask_mode = 'radial',**kwargs):
         """
