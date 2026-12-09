@@ -153,8 +153,7 @@ class PointDistribution:
             print ('File loaded with filename {f}'.format(f=filename+'.pkl'))
         return A 
 
-    def number_variance(self, R_list, n_windows=2000, seed=0,
-                        is_periodic=False, origin=None):
+    def number_variance(self, R_list, n_windows=2000, seed=0, is_periodic=False, origin=None):
         r"""
         Number variance :math:`\sigma^2_N(R)`: the variance of the point count inside a spherical window of radius :math:`R` placed randomly.
 
@@ -380,7 +379,7 @@ class PointDistribution:
             Largest q used for the summation (exclusive) in :meth:`~tostada.Statistics.tau()`. If None, uses the maximum q in `self.Sq_averaged`, therefore dependent on `kmax`. 
 
         pad : int, default: 0
-            Passed to :meth:`~tostada.Statistics.tau()`, see its documentation for details.
+            ``M`` pixels to be ignored from ``q=0``. Passed to :meth:`~tostada.Statistics.tau()`.
 
         **kwargs : dict, optional
             Additional argument passed to :meth:`~tostada.Statistics.tau()`:
@@ -417,14 +416,15 @@ class PointDistribution:
         Parameters
         ----------
         factor : float, default: 2/np.sqrt(3)
-            Passed to :meth:`~tostada.Statistics.dmean_from_qpeak()`.
+            Factor multiplying :math:`2 \pi / q_\text{peak}` to estimate the mean center-to-center distance. Passed to  :meth:`~tostada.Statistics.dmean_from_qpeak()`, see its documentation for further details.
+
         kmax : float, default: 100
             Maximum wave-vector for the S(q) computation. Is only used if :class:`~tostada.PointDistribution.PointDistribution` does not already have ``Sq_averaged`` computed.
 
         Returns
         -------
-        Dmean : float32-Array
-            Array of shape (1,). Mean center-to-center distance of objects.
+        Dmean : float
+            Mean center-to-center distance of objects.
         """
         if not hasattr(self, 'Sq_averaged'):
             Sq, _ = self.ReciprocalSpace(kmax=kmax)
@@ -447,7 +447,7 @@ class PointDistribution:
             - **resolution** (``float``, `default`: ``0.01``): Resolution for the tessellation.
             - **rad** (``int``, `default`: ``2``): Side length in pixels of the square dilation footprint used in the tessellation.
             - **level** (``float``, `default`: ``0.05``): Level for contour finding.
-            - **tolerance** (``float``, `default`: ``1``): Tolerance for polygon approximation.
+            - **tolerance** (``float``, `default`: ``1``): Tolerance for polygon approximation - the maximum allowed deviation in pixel of the polygon from the original contour.
 
         Returns
         -------
@@ -457,8 +457,8 @@ class PointDistribution:
         positions : numpy.ndarray
             Array of shape ``(M, 2)`` containing the centroids of the cells. ``M`` can be smaller than the number of polygons ``N``.
             
-        properties : numpy.ndarray
-            Object array of shape ``(M,)`` with ``RegionProperties`` objects, one per region, see :func:`~skimage.measure.regionprops`.
+        properties : list
+            List of length ``M`` with ``RegionProperties`` objects (in pixel units), one per region. Properties e.g. area, perimeter, eccentricity, orientation, etc. can be accessed as attributes, see :func:`~skimage.measure.regionprops` for further details.
         """
         pad = kwargs.get('pad',1)
         method = kwargs.get('method','voronoi')

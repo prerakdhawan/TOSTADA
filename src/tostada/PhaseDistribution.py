@@ -8,18 +8,62 @@ from tostada.Statistics import Morphology
 import pickle
 
 class PhaseDistribution:
-    """
-    Create a phase distribution for a given image in 2D/3D. The phase distribution is assume to be between 0 to 1. 
+    r"""
+    Create a phase distribution for a given image in 2D/3D. The phase distribution is to be between 0 to 1. 
     Once a resolution (in microns) is defined, the overall size along each axes is automatically computed along with its spatial fourier frequencies.
     This class can be used to access various real-space and reciprocal-space properties of the phase distribution.
-    """
 
-    def __init__(self, image,resolution=1):
+    Parameters
+    ----------
+    image : ~numpy.ndarray of float
+        Array of shape ``(Nx, Ny)`` in 2D or ``(Nx, Ny, Nz)`` in 3D containing the phase distribution values between 0 and 1. Accessible via ``self.image``.
+
+    resolution : float, optional
+        Spatial resolution in microns - defines the physical size of each pixel/voxel. Accessible via ``self.resolution``. Default is 1.
+
+    Attributes
+    ----------
+    BoxSize : tuple of int
+        Size (Nx, Ny) of the image along each axes. In 3D, it will be (Nx, Ny, Nz).
+
+    ndim : int
+        Number of dimensions of the image.
+
+    fftx,ffty,fftz : ndarray
+        Fourier frequencies along each axes. In 2D, fftz is ``None``.
+
+    Lx,Ly,Lz : float
+        Physical size of the image along each axes in microns. ``Lz`` is ``None`` if the image is 2D.
+
+    volumefraction : float
+        Mean value of the phase distribution.
+
+    ACF : ~numpy.ndarray
+        Array of shape ``(ndim + 1, *image.shape)``. ``ACF[0]``, ``ACF[1]`` (and ``ACF[2]`` in 3D) are the distances along image axis 1, axis 0 (and axis 2). 
+        The last entry ``ACF[-1]`` is the autocorrelation function :math:`C(\mathbf{h})` with :math:`\mathbf{h} = 0` at the center. 
+        Will be set by :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`, see its documentation for details.
+
+    Xq : ~numpy.ndarray
+        Array of shape ``(ndim + 1, *image.shape)``. The first ``ndim`` entries correspond to the spatial frequencies along image axis 1, axis 0, (and axis 2 if 3D), 
+        and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in pixel units (zero frequency at the center due to ``fftshift``). 
+        Will be set by :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace`, see its documentation for details.
+
+    Xq_averaged : ~numpy.ndarray
+        Array of shape ``(n_bins, 2)`` where ``[:,0]`` is the wavenumber :math:`|\mathbf{k}|` and ``[:,1]`` is the angular-averaged quantity.
+        Will be set by :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace`, see its documentation for details.
+
+    morphology : ~tostada.Statistics.Morphology
+        Contains information about the center-of-masses of detected objects, their coordinates as well as their normalized Minkowski structure metrics.
+        Will be set by :meth:`~tostada.PhaseDistribution.PhaseDistribution.compute_morphology`, see its documentation for details.
+    """
+    def __init__(self, image, resolution=1):
         self._image = image
         #self.BoxSize = image.shape
         self._resolution = resolution
         self.ndim = image.ndim
         self._compute_fft_axes()
+        #TODO: [Code] volumefraction is only set here -> stale after in-place changes (use the property below and delete this line).
+        #TODO: [Code] cached ACF and Xq_averaged are not reset when image or resolution change! might be confusing
         self.volumefraction = np.mean(image)
 
     @property
@@ -39,6 +83,7 @@ class PhaseDistribution:
     def resolution(self, value):
         self._resolution = value
         self._compute_fft_axes()
+
     @property
     def Lx(self):
         return self.BoxSize[0]*self.resolution #1
@@ -56,8 +101,18 @@ class PhaseDistribution:
     @property
     def BoxSize(self):
         return self.image.shape
+
+    #@property
+    #def volumefraction(self):
+    #    return np.mean(self.image)
     
     def _compute_fft_axes(self):
+        r"""
+        Compute the centered angular wavenumber axes for the image, :math:`k_m = 2 \pi m / L_m`, where :math:`m` is the frequency index and :math:`L_m` is the physical size along the corresponding axis.
+
+        Sets the attributes ``self.fftx``, ``self.ffty``, and ``self.fftz``.
+        """
+        #NOTE: will not be displayed in docs, because of _ prefix.
         # Frequencies depend on shape and resolution
         nx, ny = self.image.shape[:2]
         self.fftx = (2 * np.pi / self.Lx) * np.fft.fftshift(np.fft.fftfreq(nx, d=1/nx))
@@ -71,7 +126,7 @@ class PhaseDistribution:
 
     def save(self, filename):
         """
-        Save the all the properties of the PhaseDistribution in a pickled state. Similar to `save` method in PointDistribution.
+        Save all properties of the PhaseDistribution in a pickled state. Similar to :meth:`~tostada.PointDistribution.PointDistribution.save` method in PointDistribution.
 
         Parameters
         ----------
@@ -85,12 +140,18 @@ class PhaseDistribution:
     @staticmethod
     def load(filename):
         """
-        Load an instance of the saved PhaseDistribution created from PointDistribution.save(). Similar to `save` method in PointDistribution.
+        Load an instance of the saved PhaseDistribution created from :meth:`~tostada.PhaseDistribution.PhaseDistribution.save`. 
+        Similar to :meth:`~tostada.PointDistribution.PointDistribution.load` method in PointDistribution.
 
         Parameters
         ----------
         filename : str
-            Name of the file to be loaded. 
+            Name of the file to be loaded (without the ".pkl" extension).
+
+        Returns
+        -------
+        PhaseDistribution
+            The loaded PhaseDistribution instance.
         """
         with open(filename+'.pkl', 'rb') as f:
             A = pickle.load(f)
@@ -98,8 +159,15 @@ class PhaseDistribution:
         return A 
     
     def compute_principal_ACF(self):
-        """
-        Computes the autocorrelation along x,y,z axes. 
+        r"""
+        Returns the autocorrelation along each axis of the image using the results of :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`.
+
+        Returns
+        -------
+        ~numpy.ndarray
+            Array of shape ``(ndim, n, 2)``, where ``n = N - N//2`` and ``N`` is the number of pixels per axis.
+            The sub-arrays are ordered by image axis: axis 1, axis 0 in 2D and axis 0, axis 1, axis 2 in 3D.
+            The first column of each sub-array is the distance :math:`h_i` from the center in microns (``0, resolution, 2*resolution, ...``), the second column is the autocorrelation value :math:`C(h_i)`.
         """
         if not hasattr(self, 'ACF'):
             C = self.Autocovariance()
@@ -120,27 +188,28 @@ class PhaseDistribution:
     
     def invert_phases(self):
         """
-        Converts pores to inclusions and vice versa.
+        Converts pores (``self.image``) to inclusions and vice versa. Works in place and only for binary images - will overwrite non binary image to binary.
         """
+        #TODO: [Code] logical_not destroys gray values and returns bool -> self.image = 1 - self.image.
         self.image = np.logical_not(self.image)
         return None
     
-    def zoom(self,Box):
+    def zoom(self, Box):
         """
         Selects a given region from the phase distribution. Similar to the zoom function in :class:`~tostada.PointDistribution.PointDistribution`.
         
         Parameters
         ----------
-        
         Box : list of floats
             If shape == 'rect', allowed input is [[xmin,xmax], [ymin,ymax] [zmin,zmax]] where xmin,xmax, ... etc are the coordinates of the bounding box. If 2D, providing just xy is sufficient.  
             If shape == 'circ', allowed input is [[x0,y0,z0],[R]] where [x0,y0,z0] are center coordinates and R is the radius of the bounding circle. If 2D, providing x0,y0 for center coordinates is sufficient.
 
         Returns
         -------
-        PointDistribution object: The M particles inside the newBoxSize with the same diameter.  
+        PhaseDistribution 
+            The M particles inside the newBoxSize with the same diameter.  
         """
-
+        #TODO: shape? maybe old docs? should I renew them?
         xmin,xmax = Box[0]
         ymin,ymax = Box[1]
         if (self.ndim==3):
@@ -154,18 +223,29 @@ class PhaseDistribution:
         return PhaseDistribution(newimage,resolution=self.resolution)
 
     def ReciprocalSpace(self,**kwargs):
-        """
+        r"""
         Computes the reciprocal space response of the given phase distribution. Similar to :meth:`ReciprocalSpace <tostada.PointDistribution.PointDistribution.ReciprocalSpace>` in :class:`~tostada.PointDistribution.PointDistribution`. 
-        First object is the SpectralDensity (2D or 3D) along with it's reciprocal space vectors.
-        Second object is the angular-averaged of the SpectralDensity computed in Statistics.py.
+        First object is the SpectralDensity (2D or 3D) along with its reciprocal space vectors computed with :meth:`~tostada.PhaseDistribution.PhaseDistribution.Spectraldensity`.
+        Second object is the angular average of the spectral density, computed with :func:`~tostada.Statistics.angular_average`.
+        Both objects are also stored in ``self.Xq`` and ``self.Xq_averaged``.
 
         Parameters
         ----------
-
         **kwargs
-            - **window** (str): Window for treating boundaries. If None, assumes periodic boundaries. If not None, currently implements Tukey window
-            - **alpha** (float): Alpha value for the tukey window. Relevant only when a tukey window is applied.
-            - **form_factor** (bool): Scales spectral density of the image with the form factor of individual pixels (sinc function). If False, simply uses the FFT. Default : True.
+            - **window** (str): Window for treating boundaries. If None, assumes periodic boundaries. If not None, currently implements Tukey window. Default is None.
+
+            - **alpha** (float): Alpha value for the tukey window. Relevant only when a tukey window is applied. Default is 0.1.
+
+            - **form_factor** (bool): Scales spectral density of the image with the form factor of individual pixels (sinc function). If False, simply uses the FFT. Default is True.
+
+        Returns
+        -------
+        tuple
+            - :class:`~numpy.ndarray`: Array of shape ``(ndim+1, *image.shape)``.
+              The first ``ndim`` entries correspond to the spatial frequencies along image axis 1, axis 0, (and axis 2 if 3D),
+              and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in pixel units (zero frequency at the center due to ``fftshift``).
+
+            - :class:`~numpy.ndarray`: Array of shape ``(n_bins, 2)`` where ``[:,0]`` is the wavenumber :math:`|\mathbf{k}|` and ``[:,1]`` is the angular-averaged quantity.
         """
         window = kwargs.get('window',None)
         form_factor = kwargs.get('form_factor',True)
@@ -175,6 +255,35 @@ class PhaseDistribution:
         return self.Xq,self.Xq_averaged
     
     def get_morphological_parameters(self,**kwargs):
+        """
+        Computes morphological parameters of the phase distribution, such as the area and perimeter of individual regions. Note: Currently only supports 2D images.
+
+        Parameters
+        ----------
+        **kwargs : dict, optional
+            - **pad** (``float``, `default`: ``0``): Padding around the image boundaries (in microns) increasing the computational domain for periodic boundaries. Is only relevant when ``is_periodic`` is ``True``.
+
+            - **is_periodic** (``bool``, `default`: ``False``): Whether the image obeys periodic boundaries. Suitable for numerically generated samples with periodic conditions.
+
+            - **level** (``float``, `default`: ``0.05``): Grayscale value along which the contours are present. Tune this for detecting the objects/pores. Passed to :func:`skimage.measure.find_contours` (marching squares) for computing iso-valued curves.
+            
+            - **tolerance** (``float``, `default`: ``1``): Maximum distance in pixel units from the original points of the polygon (detected from contours) to the approximated polygon. Tune this for detecting polygon shapes.
+
+        Returns
+        -------
+        selected_polygons : list of numpy.ndarray
+            Vertices of each detected contour in physical units (microns). Each polygon has shape
+            ``(n_i, 1, 2)``; for closed polygons the first vertex is repeated at the end.
+
+        positions : numpy.ndarray
+            Array of shape ``(M, 2)`` with the centroids of the detected regions in physical units (microns).
+            ``M`` can differ from the true number of regions and from ``len(selected_polygons)``.
+
+        properties : list
+            List of length ``M`` with ``RegionProperties`` objects (in pixel units), one per region. 
+            Properties e.g. area, perimeter, eccentricity, orientation, etc. can be accessed as attributes, see :func:`~skimage.measure.regionprops` for further details.
+        """
+        #TODO: [Code] is_periodic=True raises TypeError (self.Lx[0]; x0, y0 also mix microns and pixels); np.bool fails on NumPy 1.25/1.26 -> bool.
         def isin_box(v):
             return np.logical_and(np.greater(v, coords_min ), np.less(v, coords_max ) )
         pad = kwargs.get('pad',0)
@@ -212,26 +321,22 @@ class PhaseDistribution:
         """
         Construct a :class:`~tostada.Statistics.Morphology` object containing the shape properties of the detected objects/voids. 
         Currently, yields center-of-mass of each arbitrarily shaped object/void, their interfacial length (perimeter) and the shape descriptors capturing the local s-fold symmetries in the system. 
-        See :mod:`tostada.Statistics` for further details.
+        See :mod:`tostada.Statistics` for further details. Note: Currently only supports 2D images.
 
         Parameters
         ----------
-        smax : int
+        smax : int, default: 6
             Maximum order until which the structure metrics are to be evaluated.
-            For example, smax=6 captures q0, q1, ..., q6.
-        **kwargs
-            - **pad** (float): Padding around the image boundaries (in microns) where the objects should be excluded. Default: 0.
-            - **is_periodic** (bool): Whether the image obeys periodic boundaries. Suitable for numerically generated samples with periodic conditions. Default: False.
-            - **level** (float): Grayscale value along which the contours are present. Tune this for detecting the objects/pores. Passed to skimage's marching cubes for computing iso-valued curves. Default: 0.05.
-            - **tolerance** (float): Maximum distance from the original points of the polygon (detected from contours) to the approximated polygon. Tune this for detecting polygon shapes. Default: 1.
+            For example, ``smax=6`` captures ``q0, q1, ..., q6``.
+        
+        **kwargs : dict, optional
+            Additional keyword arguments passed to the :class:`~tostada.Statistics.Morphology` and therefore to :meth:`~tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters`, see its documentation for details.
 
         Returns
         -------
-
-        Mor : Morphology
-            This object contains information about the center-of-masses of detected objects, their coordinates as well as their normalized Minkowski structure metrics.
+        Mor : ~tostada.Statistics.Morphology
+            This object contains information about the centers of mass of detected objects, their coordinates as well as their normalized Minkowski structure metrics.
             The detected objects can be visualized using :meth:`~tostada.plot_util.Visualize.plot_detected_polygons`
-            
         """
         Mor = Morphology(self,smax, **kwargs)
         self.morphology = Mor
@@ -240,9 +345,35 @@ class PhaseDistribution:
     
     def get_resolution(self,scale_sem=1,test=False,binarized=True,vmin=100,vmax=160): 
         """
-        Extract scale-bar from an SEM image. Once extracted, self.resolution is re-scaled accordingly. 
-        ! Caution: Still needs to be tested on more images.
-        scale_sem : length provided in the SEM image (convert to microns)
+        Estimate the resolution from the scale bar of an SEM image and set ``self.resolution``.
+
+        The scale bar is searched in the bottom-left corner of the image using Canny edge
+        detection and a Hough line transform. Requires the file ``SEM_scalebar.PNG`` in the
+        current working directory and an 8-bit grayscale image.
+        Experimental: not yet tested on many images.
+
+        Parameters
+        ----------
+        scale_sem : float, default: 1
+            Length of the scale provided in the SEM image (in microns).
+
+        test : bool, default: False
+            If True, displays intermediate results for debugging purposes.
+
+        binarized : bool, default: True
+            If False, the image is contrast-enhanced and thresholded first (this overwrites ``self.image``).
+
+        vmin : int, default: 100
+            Threshold value, pixels below this value will be set to 0. Only used when ``binarized=False``.
+            
+        vmax : int, default: 160
+            Value assigned to pixels above the threshold.
+
+        Examples
+        --------
+        >>> img = cv2.imread('SEM_image.PNG', cv2.IMREAD_GRAYSCALE)
+        >>> pd = PhaseDistribution(img)
+        >>> pd.get_resolution(scale_sem=1, binarized=False)
         """
         if (binarized==False):
             contrast_enhanced_image = cv2.equalizeHist(self.image)
@@ -291,30 +422,42 @@ class PhaseDistribution:
             plt.plot([10+x1,10+x2],[self.BoxSize[0]-y1+buffer,self.BoxSize[0]-y2+buffer],color='tab:red',linewidth=2)
             plt.title('Scalebar length = {m} pixels'.format(m=template_width))
             print ('topleft=',top_left)
-
         self.resolution = scale_sem/template_width
 
     
-    def Spectraldensity(self,form_factor=True,window=None,alpha=0.1):
-        """
-        Spectral Density X(q) for the given 2D or 3D image along with its spatial frequencies.
+    def Spectraldensity(self, form_factor=True, window=None, alpha=0.1):
+        r"""
+        Computes the Spectral Density :math:`X(\mathbf{k})` for the given 2D or 3D phase distribution from the FFT of the mean-subtracted image:
+
+        .. math::
+
+            X(\mathbf{k}) = \frac{\left| \sum_{\mathbf{r}} w(\mathbf{r})\,
+            \left( I(\mathbf{r}) - \phi \right) e^{-i \mathbf{k} \cdot \mathbf{r}} \right|^2}
+            {\sum_{\mathbf{r}} w(\mathbf{r})^2} \cdot \begin{cases}
+                1, & \text{if form\_factor is False} \\
+                \prod_\alpha \mathrm{sinc}^2(k_\alpha \Delta / 2\pi), & \text{else}
+            \end{cases}
+
+        where :math:`w(\mathbf{r})` is the window function and :math:`\phi` is the volume fraction of the phase.
 
         Parameters
         ----------
+        form_factor : bool, default: True
+            Scales spectral density of the image with the form factor of individual pixels :math:`\prod_\alpha \mathrm{sinc}^2(k_\alpha \Delta / 2\pi)`, where :math:`\Delta =` ``self.resolution`` and :math:`\alpha \in \{x,y\}` for 2D and :math:`\alpha \in \{x,y,z\}` for 3D. 
+            If False, simply uses the FFT.
         
-        form_factor : bool
-            Scales spectral density of the image with the form factor of individual pixels (sinc function). If False, simply uses the FFT. Default : True.
+        window : str, default: None
+            If None, assumes periodic boundaries. If ``'tukey'`` (or rather if not ``None`` - currently there are no other windows functions implemented) applies a Tukey window function. 
+            Useful for reducing edge effects in the spectral density calculation, especially useful for hyperuniform systems, where :math:`X(\mathbf{k})` is expected to vanish as :math:`|\mathbf{k}| \to 0`.
         
-        window : str
-            Window for treating boundaries. If None, assumes periodic boundaries. If not None, currently implements Tukey window
-        
-        alpha : float
-            Alpha value for the tukey window. Relevant only when a tukey window is applied.
+        alpha : float, default: 0.1
+            Shape parameter of the Tukey window, relevant only when a Tukey window is applied. Passed to :func:`scipy.signal.windows.tukey`, see its documentation for details.
         
         Returns
         -------
-        Xqdata : Ndarray
-            Xqdata[0],Xqdata[1] ... are spatial frequencies and Xqdata[-1] is the spectral density
+        Xqdata : ~numpy.ndarray
+            Array of shape ``(ndim+1, *image.shape)``. The first ``ndim`` entries correspond to the spatial frequencies along image axis 1, axis 0, (and axis 2 if 3D), 
+            and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in pixel units (zero frequency at the center due to ``fftshift``).
         """
         mask = np.ones(self.BoxSize) if window is None else filters.window(('tukey',alpha), self.BoxSize) 
         norm_factor = np.sum(mask) if window is None else np.sum(mask**2)
@@ -332,14 +475,26 @@ class PhaseDistribution:
         return Xqdata
 
     def Autocovariance(self):
-        """
-        Computes the autocovariance function for the given 2D or 3D image along with real-space distance.
+        r"""
+        Two-point correlation function (autocovariance) of the image and the corresponding real-space distances, computed via FFT (Wiener-Khinchin theorem) assuming periodic boundaries:
+
+        .. math::
+            C(\mathbf{h}) = \frac{1}{N} \sum_{\mathbf{r}} I(\mathbf{r})\, I(\mathbf{r}+\mathbf{h})
         
+        where N is the total number of pixels/voxels in the image `[1] <#acf-1>`__. The volume fraction :math:`\phi` is not subtracted, 
+        so for a binary image :math:`C(0) = \phi` and :math:`C(\mathbf{h}) \to \phi^2` for large :math:`|\mathbf{h}|`. The result is stored in ``self.ACF``.
+            
         Returns
         -------
-        ACFdata (numpy.Ndarray): ACFdata[0],ACFdata[1] ... are distances and ACFdata[-1] is the autocovariance
+        ~numpy.ndarray
+            Array of shape ``(ndim + 1, *image.shape)``. ``ACF[0]``, ``ACF[1]`` (and ``ACF[2]`` in 3D) are the distances along image axis 1, axis 0 (and axis 2).
+            The last entry ``ACF[-1]`` is :math:`C(\mathbf{h})` with :math:`\mathbf{h} = 0` at the center.
+
+        References
+        ----------
+        .. _acf-1: 
+        .. [1] \S. Torquato, *Random Heterogeneous Materials: Microstructure and Macroscopic Properties*, Springer, New York, 2002, Sec. 2.2.5.
         """
-        
         F = np.fft.fftn(self.image)/np.size(self.image)
         power_spectrum = np.abs(F) ** 2
         autocov = np.fft.ifftn(power_spectrum).real*np.size(self.image) 
@@ -357,11 +512,17 @@ class PhaseDistribution:
 
     def tessellate(self,copies=1):
         """
-        Tesselate N copies of the image in 2D/3D. For periodicity. Similar to tesselated in PointDistribution.
+        Tessellate N copies of the image in all directions for periodicity. Similar to :meth:`~tostada.PointDistribution.PointDistribution.tessellate` in :class:`~tostada.PointDistribution.PointDistribution`.
         
+        Parameters
+        ----------
+        copies : int, default: 1
+            Number of copies to tessellate in each direction.
+
         Returns
         -------
-        tesselated (numpy.Ndarray) : (2*N+1)Boxsize[0] x (2*N+1)Boxsize[1] array if 2D else (2*N+1)Boxsize[0] x (2*N+1)Boxsize[1] x (2*N+1)Boxsize[2].
+        ~numpy.ndarray
+            Tessellated image array of shape ``((2*copies+1)*BoxSize[0], (2*copies+1)*BoxSize[1])`` if 2D and additionally ``((2*copies+1)*BoxSize[2])`` if 3D. The original image is in the center.
         """
         ranges = [np.arange(-copies, copies + 1) for _ in range(self.ndim)]
         grid = np.array(np.meshgrid(*ranges))
@@ -421,14 +582,13 @@ class PhaseDistribution:
 
         See Also
         --------
-        Statistics.fwhm_and_H : the estimator, with its full documentation.
+        :meth:`~tostada.Statistics.fwhm_and_H` : the estimator, with its full documentation.
         ReciprocalSpace : computes and stores ``self.Xq_averaged``.
 
         Examples
         --------
         >>> fwhm, H = phase.Hyperuniformity_data()
-        >>> fwhm, H, A, alpha = phase.Hyperuniformity_data(hud_class=True,
-        ...                                                fit_param=True)
+        >>> fwhm, H, A, alpha = phase.Hyperuniformity_data(hud_class=True, fit_param=True)                                              
         """
         if not hasattr(self, 'Xq_averaged'):
             Xq = self.ReciprocalSpace()
@@ -453,28 +613,33 @@ class PhaseDistribution:
 
     def translational_order_metric(self,q_threshold=None,pad=0,**kwargs):
         r"""
-       Un-normalized translational order metric for the given phase distribution. It quantifies "ordered-ness" in a system and vanishes for a poisson point process. For crystalline, poly-crystalline type processes, it diverges in the thermodynamic limit.
+        Translational order metric :math:`\tau` of the phase distribution: the squared spectral density integrated over reciprocal space.
 
         .. math::
+        
+                \tau = \Delta^{d}\,\Omega_d \int_{q_\mathrm{min}}^{q_\mathrm{max}} X(q)^2\, q^{d-1}\, \mathrm{d}q
 
-            \tau = \frac{1}{(2 \pi D)^d}\int^{\infty}_0 |S(q)|^2 q^{d-1} dq
-
-        Here, :math:`\tau` is computed using the angular-averaged spectral density and since the integration is from :math:`q \in [0,\infty]`, this metric is dependent on the largest `q_threshold` used in numerical integration. 
-
+        Here, :math:`X(q)` is the angular-averaged spectral density (pixel units), :math:`d` the dimension, 
+        :math:`\Omega_d` the surface of the unit sphere (:math:`2\pi` in 2D, :math:`4\pi` in 3D) and :math:`\Delta` the pixel size (``resolution``).
+        :math:`\tau` will be computed using :meth:`tostada.Statistics.tau`, see its documentation for details. 
+        :math:`X(q)` has no baseline, so :math:`\tau` does not vanish for disordered systems and is only comparable for the same ``volumefraction``, ``resolution``, ``pad`` and ``q_threshold``.
+        Note: ``self.Xq_averaged`` will be computed via :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace` with its default parameters if it does not exist.
+        
         Parameters
         ----------
+        q_threshold : float, default: None
+            Largest :math:`q` (exclusive) of the integration, passed to :func:`~tostada.Statistics.tau`. If None, all bins except the last one are used.
 
-        q_threshold : float
-            Largest q used for the summation. Default : sqrt(2) * q_max
-        
-        pad : int
-            First M values from X[0,0] that need to be ignored. Default : 0
-        
+        pad : int, default: 0
+            Number of leading :math:`q` bins that are skipped, i.e. the points closest to :math:`q = 0`.
+
+        **kwargs
+            - **pre_factor** (``float``, `default`: ``resolution**ndim``): Prefactor :math:`\Delta^d`, passed to :func:`~tostada.Statistics.tau`.
+
         Returns
         -------
         tau : float
-            Translational order metric
-
+            Translational order metric :math:`\tau`.
         """
         pre_factor = kwargs.get('pre_factor',self.resolution**self.ndim)
         if not hasattr(self, 'Xq_averaged'):
@@ -484,8 +649,19 @@ class PhaseDistribution:
         return tau
     
     def Dmean_from_q(self,factor=1,kmax=100):
-        """
-        Calculate mean center-to-center distance of objects from Spectral density X(q).
+        r"""
+        Calculate mean center-to-center distance of objects from Spectral density X(q).  Note that if ``self.Xq_averaged`` is not computed, 
+        it will be calculated using :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace` with its default values. 
+
+        Parameters
+        ----------
+        factor : float, default: 1
+            Factor multiplying :math:`2 \pi / q_\text{peak}` to estimate the mean center-to-center distance. Passed to  :meth:`~tostada.Statistics.dmean_from_qpeak()`, see its documentation for further details.
+
+        Returns
+        -------
+        Dmean : float
+            Mean center-to-center distance of objects.
         """
         if not hasattr(self, 'Xq_averaged'):
             Xq, _ = self.ReciprocalSpace()
@@ -493,18 +669,18 @@ class PhaseDistribution:
         print ('Mean center-to-center distance = {d}'.format(d=Dmean))
         return np.float32(Dmean)
     
-    def SphericalContactDistribution(self,r_max=None, n_r=None,edge_correction=True):
-        """
+    def SphericalContactDistribution(self, r_max=None, n_r=None, edge_correction=True):
+        r"""
         Computes Spherical Contact Distribution H(r) for a porous object (2D or 3D). 
         For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
         from a uniformly random point of the pore phase to the solid phase is at most
-        :math:`r`. It increases monotonically from 0 to 1, and its derivative
-        :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+        :math:`r`. It increases monotonically from 0 to 1, and its derivative :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+        Note that the pore phase is assumed to be represented by ``image == 0``. Non-zero values correspond to the solid phase. Use method :meth:`~tostada.PhaseDistribution.PhaseDistribution.invert_phases` to invert the phases if needed.
 
         Parameters
         ----------
-        r_max : float, default: largest pore-to-solid distance in the image
-            Largest radius evaluated, in the same units as ``resolution``.
+        r_max : float, optional
+            Largest radius evaluated, in the same units as ``resolution``. If None, it will be set to the maximum distance from a pore voxel to the solid phase.
 
         n_r : int, optional
             Number of radii sampled between 0 and ``r_max``. If None, radii are spaced by one voxel. 
@@ -515,21 +691,22 @@ class PhaseDistribution:
 
         Returns
         -------
-        scd : numpy.ndarray
+        scd : ~numpy.ndarray
             Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
         """
         scd = stats.SphericalContactDistribution(self.image,self.resolution,r_max=r_max, n_r=n_r,edge_correction=edge_correction)
         return scd
 
-    def Percolation(self,phase_ind,connectivity=1):
+    def Percolation(self, phase_ind=0, connectivity=1):
         r"""
         Cluster statistics of the given phase describing how many clusters and how much of the given phase is in the largest one, and whether that phase spans the domain along each axis in 2D/3D.
     
         Parameters
         ----------
-        phase_ind : int, default: ``0``
+        phase_ind : int, default: 0
             Value identifying the phase to analyse. 0 is the pore phase by convention.
-        connectivity : int, default: ``1``
+
+        connectivity : int, default: 1
             1 for face connectivity (4 neighbours in 2D, 6 in 3D), 2 for face + corners (8 neighbours in 2D, 26 in 3D).
     
         Returns
@@ -541,24 +718,29 @@ class PhaseDistribution:
 
     def volume_fraction_variance(self,R_list, phase=1):
         r"""
-        Local volume-fraction variance :math:`\sigma^2_\tau(R)` of a two-phase medium. Similar to its point distribution counterpart.
+        Local volume-fraction variance :math:`\sigma^2_V(R)` of a two-phase medium. Similar to its point distribution counterpart.
         Measure the variance of the fraction of `phase` inside a spherical window of radius :math:`R`.
     
-        The phase-field counterpart of :func:`number_variance`. In :math:`d` dimensions
-        :math:`\sigma^2_\tau \sim R^{-d}` for a non-hyperuniform medium and
-        :math:`\sim R^{-(d+1)}` for a hyperuniform one. Evaluated at every window position by FFT convolution, so no sampling noise.
+        The phase-field counterpart of :meth:`~tostada.PointDistribution.PointDistribution.number_variance`. In :math:`d` dimensions
+        :math:`\sigma^2_V \sim R^{-d}` for a non-hyperuniform medium and
+        :math:`\sim R^{-(d+1)}` for class I hyperuniform media. Evaluated at every window position by FFT convolution, so no sampling noise.
     
         Parameters
         ----------
         R_list : array_like
-            Window radii, in the same units as ``resolution``.
+            Window radii, in the same units as ``self.resolution``. Only windows fully inside the image are considered.
+
         phase : int, default: ``1``
-            Value identifying the phase whose fraction is measured.
+            Value identifying the ``phase`` whose fraction is measured.
     
         Returns
         -------
-        ndarray of shape ``(len(R_list), 2)``
-            Column 0 is :math:`R`, column 1 is :math:`\sigma^2_\tau(R)`.
+        ~numpy.ndarray 
+            Array of shape ``(len(R_list), 2)``. Column 0 is :math:`R`, column 1 is :math:`\sigma^2_V(R)`.
+
+        References
+        ----------
+        .. [1] \S. Torquato, "Hyperuniform states of matter", Physics Reports 745, 1-95 (2018), Sec. 6.1. https://arxiv.org/abs/1801.06924
         """
         from scipy.signal import fftconvolve
         from skimage.morphology import ball, disk
@@ -575,6 +757,8 @@ class PhaseDistribution:
     def remove_plane(self):
         """
         Subtracts a linear background from the input phase distribution in 2D/3D. Removes large-scale brightness gradients typical in SEM shading, tilt, charging etc.
+        Works in place: ``self.image`` is replaced by its residual from the least-squares plane (including the constant offset), so the result has zero mean and its values leave ``[0, 1]``. 
+        Use it on grayscale data before thresholding, not on a binary phase image. 
         """
         grids = np.meshgrid(*[np.linspace(-1, 1, n) for n in self.BoxSize], indexing="ij")
         A = np.stack([np.ones(self.image.size)] + [g.ravel() for g in grids], axis=1)

@@ -31,6 +31,11 @@ dl.py.function > dt .sig-prename {
     color: inherit;
 }
 
+/* distance btw. argument */
+.rst-content dl.field-list > dd > ul > li {
+    margin-bottom: 10px;
+}
+
 .rst-content code.literal,
 .rst-content tt.literal {
     color: inherit;

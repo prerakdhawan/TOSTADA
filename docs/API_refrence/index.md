@@ -25,58 +25,72 @@ The core classes for studying these distributions are:
 ### Pointprocess
 
 ```{eval-rst}
-.. autoclass:: tostada.pointprocess.Pointprocess
+.. currentmodule:: tostada.pointprocess
+
+.. autoclass:: Pointprocess
 ```
 
 #### Generate point distributions
 
 ```{eval-rst}
-    .. automethod:: tostada.pointprocess.Pointprocess.rect_lattice
+    .. currentmodule:: tostada.pointprocess
 
-    .. automethod:: tostada.pointprocess.Pointprocess.hex_lattice
+    .. automethod:: Pointprocess.rect_lattice
 
-    .. automethod:: tostada.pointprocess.Pointprocess.poisson
+    .. automethod:: Pointprocess.hex_lattice
 
-    .. automethod:: tostada.pointprocess.Pointprocess.hyperplane_intersection
+    .. automethod:: Pointprocess.poisson
 
-    .. automethod:: tostada.pointprocess.Pointprocess.fourier_dual_ocp
+    .. automethod:: Pointprocess.hyperplane_intersection
 
-    .. automethod:: tostada.pointprocess.Pointprocess.ginibre
+    .. automethod:: Pointprocess.fourier_dual_ocp
 
-    .. automethod:: tostada.pointprocess.Pointprocess.anti_hyperuniform
+    .. automethod:: Pointprocess.ginibre
 
-    .. automethod:: tostada.pointprocess.Pointprocess.hermite_gaussian
+    .. automethod:: Pointprocess.anti_hyperuniform
 
-    .. automethod:: tostada.pointprocess.Pointprocess.reciprocal_space_optimization
+    .. automethod:: Pointprocess.hermite_gaussian
 
-    .. automethod:: tostada.pointprocess.Pointprocess.RandomSequentialAdsorption
+    .. automethod:: Pointprocess.reciprocal_space_optimization
+
+    .. automethod:: Pointprocess.RandomSequentialAdsorption
 ``` 
 
 
 ### Phaseprocess
 
 ```{eval-rst}
-.. autoclass:: tostada.phaseprocess.Phaseprocess
+.. currentmodule:: tostada.phaseprocess
+
+.. autoclass:: Phaseprocess
 ```
 
 #### Generate phase distributions
 
 ```{eval-rst}
-    .. automethod:: tostada.phaseprocess.Phaseprocess.poisson
+    .. currentmodule:: tostada.phaseprocess
 
-    .. automethod:: tostada.phaseprocess.Phaseprocess.GRF_microstructure
+    .. automethod:: Phaseprocess.poisson
 
-    .. automethod:: tostada.phaseprocess.Phaseprocess.spinodal_decomposed_microstructure
+    .. automethod:: Phaseprocess.GRF_microstructure
 
-    .. automethod:: tostada.phaseprocess.Phaseprocess.microstructure_from_pointdistribution
+    .. automethod:: Phaseprocess.spinodal_decomposed_microstructure
 
-    .. automethod:: tostada.phaseprocess.Phaseprocess.phasefield_microstructure
+    .. automethod:: Phaseprocess.microstructure_from_pointdistribution
+
+    .. automethod:: Phaseprocess.phasefield_microstructure
+
+    .. automethod:: Phaseprocess.bandpass_microstructure
+
+    .. automethod:: Phaseprocess.mode_expansion_microstructure
 ``` 
 
 ### Gaussian random fields
 
 ```{eval-rst}
-.. autofunction:: tostada.GaussianRandomFunction.generate_grf
+.. currentmodule:: tostada.GaussianRandomFunction
+
+.. autofunction:: generate_grf
 ```
 
 ## Analysing distributions
@@ -84,146 +98,134 @@ The core classes for studying these distributions are:
 ### Point Distribution
 
 ```{eval-rst}
-.. autoclass:: tostada.PointDistribution.PointDistribution
+.. currentmodule:: tostada.PointDistribution
+
+.. autoclass:: PointDistribution
 ```
 
-#### Creating distributions
+#### Statistics and analysis
 
 ```{eval-rst}
-    .. automethod:: tostada.PointDistribution.PointDistribution.Phaseobject
+    .. currentmodule:: tostada.PointDistribution
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Phaseobject_voronoi
+    .. automethod:: PointDistribution.Pair_correlation
+    .. automethod:: PointDistribution.number_variance
+    .. automethod:: PointDistribution.RealSpaceCorrelations
+    .. automethod:: PointDistribution.pair_corr_Sq_jax
+    .. automethod:: PointDistribution.Hyperuniformity_data
+    .. automethod:: PointDistribution.hyperuniformity_chi
+    .. automethod:: PointDistribution.Q_from_chi
+    .. automethod:: PointDistribution.Dmean_from_q
+    .. automethod:: PointDistribution.translational_order_metric
+    .. automethod:: PointDistribution.compute_morphology
+    .. automethod:: PointDistribution.get_morphological_parameters
+    .. automethod:: PointDistribution.filter_polygons
+    .. automethod:: PointDistribution.getMk_theory
+```
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Phaseobject_trivalent
+#### Computation
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Phaseobject_CVT
+```{eval-rst}
+    .. currentmodule:: tostada.PointDistribution
+
+    .. automethod:: PointDistribution.ReciprocalSpace
+    .. automethod:: PointDistribution.Sk_jax_custom
+    .. automethod:: PointDistribution.nk_jax_custom
+    .. automethod:: PointDistribution.SpectralDensity
+    .. automethod:: PointDistribution.Hermitiansymmetry
+    .. automethod:: PointDistribution.compute_principal_ACF
+```
+
+#### Creating PhaseDistribution from PointDistribution
+
+```{eval-rst}
+    .. currentmodule:: tostada.PointDistribution
+
+    .. automethod:: PointDistribution.Phaseobject
+    .. automethod:: PointDistribution.Phaseobject_voronoi
+    .. automethod:: PointDistribution.Phaseobject_trivalent
+    .. automethod:: PointDistribution.Phaseobject_CVT
 ``` 
 
 #### Edit and review point distributions
 
 ```{eval-rst}
-    .. automethod:: tostada.PointDistribution.PointDistribution.zoom
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.tessellate
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.tesselate_BoxSize
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.lloyd_relaxation
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.relax_points
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.overlap
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.build_tree
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.save
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.load
+    .. currentmodule:: tostada.PointDistribution
+    
+    .. automethod:: PointDistribution.zoom
+    .. automethod:: PointDistribution.tessellate
+    .. automethod:: PointDistribution.tesselate_BoxSize
+    .. automethod:: PointDistribution.lloyd_relaxation
+    .. automethod:: PointDistribution.relax_points
+    .. automethod:: PointDistribution.overlap
+    .. automethod:: PointDistribution.build_tree
+    .. automethod:: PointDistribution.save
+    .. automethod:: PointDistribution.load
 ```
 
+### Phase distribution
+
+```{eval-rst}
+.. currentmodule:: tostada.PhaseDistribution
+
+.. autoclass:: PhaseDistribution
+```
 
 #### Statistics and analysis
 
 ```{eval-rst}
-    .. automethod:: tostada.PointDistribution.PointDistribution.Pair_correlation
+    .. currentmodule:: tostada.PhaseDistribution
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.RealSpaceCorrelations
+    .. automethod:: PhaseDistribution.Hyperuniformity_data
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.pair_corr_Sq_jax
+    .. automethod:: PhaseDistribution.Dmean_from_q
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Hyperuniformity_data
+    .. automethod:: PhaseDistribution.translational_order_metric
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.hyperuniformity_chi
+    .. automethod:: PhaseDistribution.compute_morphology
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Q_from_chi
+    .. automethod:: PhaseDistribution.get_morphological_parameters
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Dmean_from_q
+    .. automethod:: PhaseDistribution.SphericalContactDistribution
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.translational_order_metric
+    .. automethod:: PhaseDistribution.Percolation
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.compute_morphology
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.get_morphological_parameters
-    
-    .. automethod:: tostada.PointDistribution.PointDistribution.filter_polygons
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.getMk_theory
+    .. automethod:: PhaseDistribution.volume_fraction_variance
 ```
 
 #### Computation
 
 ```{eval-rst}
-    .. automethod:: tostada.PointDistribution.PointDistribution.ReciprocalSpace
+    .. currentmodule:: tostada.PhaseDistribution
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Sk_jax_custom
+    .. automethod:: PhaseDistribution.ReciprocalSpace
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.nk_jax_custom
+    .. automethod:: PhaseDistribution.Spectraldensity
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.SpectralDensity
+    .. automethod:: PhaseDistribution.Autocovariance
 
-    .. automethod:: tostada.PointDistribution.PointDistribution.Hermitiansymmetry
-
-    .. automethod:: tostada.PointDistribution.PointDistribution.angular_average
-```
-
-
-### Phase distribution
-
-```{eval-rst}
-.. autoclass:: tostada.PhaseDistribution.PhaseDistribution
-```
-
-#### Loading and saving
-
-```{eval-rst}
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.load
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.save
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.get_resolution
+    .. automethod:: PhaseDistribution.compute_principal_ACF
 ```
 
 #### Edit and review phase distributions
 
 ```{eval-rst}
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.zoom
+    .. currentmodule:: tostada.PhaseDistribution
 
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.tessellate
+    .. automethod:: PhaseDistribution.zoom
 
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.invert_phases
+    .. automethod:: PhaseDistribution.tessellate
 
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.remove_plane
+    .. automethod:: PhaseDistribution.invert_phases
+
+    .. automethod:: PhaseDistribution.remove_plane
+
+    .. automethod:: PhaseDistribution.load
+
+    .. automethod:: PhaseDistribution.save
+
+    .. automethod:: PhaseDistribution.get_resolution
 ```
-
-#### Statistics and analysis
-
-```{eval-rst}
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.Hyperuniformity_data
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.Dmean_from_q
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.translational_order_metric
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.compute_morphology
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.SphericalContactDistribution
-```
-
-#### Computation
-
-```{eval-rst}
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.Spectraldensity
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.Autocovariance
-
-    .. automethod:: tostada.PhaseDistribution.PhaseDistribution.compute_principal_ACF
-```
-
-
 
 ### Statistics
 
@@ -236,75 +238,115 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 #### Correlation and spectral functions
 
 ```{eval-rst}
-    .. autofunction:: tostada.Statistics.angular_average
+    .. currentmodule:: tostada.Statistics
 
-    .. autofunction:: tostada.Statistics.fwhm_and_H
+    .. autofunction:: angular_average
 
-    .. autofunction:: tostada.Statistics.tau
+    .. autofunction:: fwhm_and_H
 
-    .. autofunction:: tostada.Statistics.dmean_from_qpeak
+    .. autofunction:: tau
 
-    .. autofunction:: tostada.Statistics.SphericalContactDistribution
+    .. autofunction:: dmean_from_qpeak
+
+    .. autofunction:: SphericalContactDistribution
+
+    .. autofunction:: percolation
 ```
 
 #### Analytical models and potentials
 
 ```{eval-rst}
-    .. autofunction:: tostada.Statistics.rho_analytic
+    .. currentmodule:: tostada.Statistics
 
-    .. autofunction:: tostada.Statistics.Sq_analytic
+    .. autofunction:: rho_analytic
 
-    .. autofunction:: tostada.Statistics.RSA_distribution_function
+    .. autofunction:: Sq_analytic
 
-    .. autofunction:: tostada.Statistics.MaternIII_distribution_function
+    .. autofunction:: RSA_distribution_function
 
-    .. autofunction:: tostada.Statistics.yukawa_potential_hard
+    .. autofunction:: MaternIII_distribution_function
 
-    .. autofunction:: tostada.Statistics.harmonic_potential
+    .. autofunction:: yukawa_potential_hard
+
+    .. autofunction:: harmonic_potential
 ```
 
 ### Morphology analysis
 
 ```{eval-rst}
-.. autoclass:: tostada.Statistics.Morphology
+.. currentmodule:: tostada.Statistics
+
+.. autoclass:: Morphology
 ```
 
 ```{eval-rst}
-    .. automethod:: tostada.Statistics.Morphology.polygon_normals_and_lengths
+    .. currentmodule:: tostada.Statistics
 
-    .. automethod:: tostada.Statistics.Morphology.structure_metrics
+    .. automethod:: Morphology.polygon_normals_and_lengths
 
-    .. automethod:: tostada.Statistics.Morphology.misorientation_angles
+    .. automethod:: Morphology.structure_metrics
 
-    .. automethod:: tostada.Statistics.Morphology.get_local_properties
+    .. automethod:: Morphology.misorientation_angles
 
-    .. automethod:: tostada.Statistics.Morphology.get_morphology_stats
+    .. automethod:: Morphology.get_local_properties
 
-    .. automethod:: tostada.Statistics.Morphology.draw_polygon
+    .. automethod:: Morphology.get_morphology_stats
+
+    .. automethod:: Morphology.draw_polygon
 ```
 
 ## Optimization
 
 ```{eval-rst}
-.. autoclass:: tostada.Optimization.Optimization
+.. currentmodule:: tostada.Optimization
+
+.. autoclass:: Optimization
 ```
 
 ```{eval-rst}
-    .. automethod:: tostada.Optimization.Optimization.optimize
+    .. currentmodule:: tostada.Optimization
 
-    .. automethod:: tostada.Optimization.Optimization.Objective
+    .. automethod:: Optimization.optimize
 
-    .. automethod:: tostada.Optimization.Optimization.objective_with_custom_grad
+    .. automethod:: Optimization.Objective
 
-    .. automethod:: tostada.Optimization.Optimization.custom_grad
+    .. automethod:: Optimization.objective_with_custom_grad
 
-    .. automethod:: tostada.Optimization.Optimization.pair_correlation_objective
+    .. automethod:: Optimization.custom_grad
 
-    .. automethod:: tostada.Optimization.Optimization.grad_pair_correlation_objective
+    .. automethod:: Optimization.pair_correlation_objective
 
-    .. automethod:: tostada.Optimization.Optimization.finite_diff_grad
+    .. automethod:: Optimization.grad_pair_correlation_objective
 
-    .. automethod:: tostada.Optimization.Optimization.interpolate_Target1D
+    .. automethod:: Optimization.finite_diff_grad
+
+    .. automethod:: Optimization.interpolate_Target1D
+
+    .. automethod:: Optimization.dweights_gterm
+
+    .. automethod:: Optimization.overlap_and_grad
+
+    .. automethod:: Optimization.build_roi
+
+    .. automethod:: Optimization.build_vtable
+
+    .. automethod:: Optimization.objective_and_grad
+```
+
+### Optimization_phase
+
+```{eval-rst}
+.. currentmodule:: tostada.Optimization_phase
+
+.. autoclass:: Optimization_phase
+```
+
+```{eval-rst}
+    .. currentmodule:: tostada.Optimization_phase
+
+    .. automethod:: Optimization_phase.optimize
+
+    .. automethod:: Optimization_phase.tanh_binarize
 ```
 
 ## Physics solvers
@@ -312,149 +354,177 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ### PhaseField
 
 ```{eval-rst}
-.. autoclass:: tostada.physics.phase_field_dynamics.PhaseField
+.. currentmodule:: tostada.physics.phase_field_dynamics
+
+.. autoclass:: PhaseField
 ```
 
 #### Chemical potentials
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.mu_Cahn_Hilliard
+    .. currentmodule:: tostada.physics.phase_field_dynamics
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.mu_Swift_Hohenberg
+    .. automethod:: PhaseField.mu_Cahn_Hilliard
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.mu_PFC_square
+    .. automethod:: PhaseField.mu_Swift_Hohenberg
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.mu_PFC_square_spectral
+    .. automethod:: PhaseField.mu_PFC_square
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.mu_PFC_fcc
+    .. automethod:: PhaseField.mu_PFC_square_spectral
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.KS_damped_spectral
+    .. automethod:: PhaseField.mu_PFC_fcc
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.chemical_potential
+    .. automethod:: PhaseField.KS_damped_spectral
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.PFC_eqn
+    .. automethod:: PhaseField.chemical_potential
+
+    .. automethod:: PhaseField.PFC_eqn
+
+    .. automethod:: PhaseField.kernel_multimode
+
+    .. automethod:: PhaseField.correlation
 ```
 
 #### Solving and visualizing
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.initialize_lattice
+    .. currentmodule:: tostada.physics.phase_field_dynamics
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.initialize_lattice_2
+    .. automethod:: PhaseField.initialize_lattice
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.forward_euler
+    .. automethod:: PhaseField.initialize_lattice_2
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.solve
+    .. automethod:: PhaseField.forward_euler
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.plot_evolution
+    .. automethod:: PhaseField.semi_implicit_step
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.plot_lattice
+    .. automethod:: PhaseField.solve
 
-    .. automethod:: tostada.physics.phase_field_dynamics.PhaseField.animate
+    .. automethod:: PhaseField.plot_evolution
+
+    .. automethod:: PhaseField.plot_lattice
+
+    .. automethod:: PhaseField.animate
 ```
 
 ### LatticeParticleMethod
 
 ```{eval-rst}
-.. autoclass:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod
+.. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
+
+.. autoclass:: LatticeParticleMethod
 ```
 
 #### Loading, saving and geometry
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.prepare_geometry
+    .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.get_strain_parameters
+    .. automethod:: LatticeParticleMethod.prepare_geometry
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.save
+    .. automethod:: LatticeParticleMethod.get_strain_parameters
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.load
+    .. automethod:: LatticeParticleMethod.save
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.periodize_boundaries
+    .. automethod:: LatticeParticleMethod.load
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.boundary_condition
+    .. automethod:: LatticeParticleMethod.periodize_boundaries
+
+    .. automethod:: LatticeParticleMethod.boundary_condition
 ```
 
 #### Running simulations
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.run_sim
+    .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.run_sim_damage
+    .. automethod:: LatticeParticleMethod.run_sim
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.Homogenize
+    .. automethod:: LatticeParticleMethod.run_sim_damage
+
+    .. automethod:: LatticeParticleMethod.Homogenize
 ```
 
 #### Displacements, strains and stresses
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.get_dists_exc
+    .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.compute_local_properties
+    .. automethod:: LatticeParticleMethod.get_dists_exc
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.compute_local_properties_damage
+    .. automethod:: LatticeParticleMethod.compute_local_properties
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.get_displacements
+    .. automethod:: LatticeParticleMethod.compute_local_properties_damage
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.total_displacements
+    .. automethod:: LatticeParticleMethod.get_displacements
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.get_strains
+    .. automethod:: LatticeParticleMethod.total_displacements
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.get_strains_old
+    .. automethod:: LatticeParticleMethod.get_strains
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.get_stresses
+    .. automethod:: LatticeParticleMethod.get_strains_old
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.reshape_fields
+    .. automethod:: LatticeParticleMethod.get_stresses
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.surf_integration
+    .. automethod:: LatticeParticleMethod.reshape_fields
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.EnergyDensity
+    .. automethod:: LatticeParticleMethod.surf_integration
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.strain_energy
+    .. automethod:: LatticeParticleMethod.EnergyDensity
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.Global_Energies
+    .. automethod:: LatticeParticleMethod.strain_energy
+
+    .. automethod:: LatticeParticleMethod.Global_Energies
 ```
 
 #### Constitutive models and damage
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.stress_from_constitutive_relations
+    .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.stress_truncated_rankine
+    .. automethod:: LatticeParticleMethod.stress_from_constitutive_relations
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.stress_drucker_prager
+    .. automethod:: LatticeParticleMethod.stress_truncated_rankine
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.stress_ottosen
+    .. automethod:: LatticeParticleMethod.stress_drucker_prager
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.damage_evolution
+    .. automethod:: LatticeParticleMethod.stress_ottosen
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod.animate_fields
+    .. automethod:: LatticeParticleMethod.damage_evolution
+
+    .. automethod:: LatticeParticleMethod.animate_fields
 ```
 
 #### homogenization_results
 
 ```{eval-rst}
-.. autoclass:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results
+.. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
+
+.. autoclass:: homogenization_results
 ```
 
 #### Loading and saving results
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results.save
+    .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results.load
+    .. automethod:: homogenization_results.save
+
+    .. automethod:: homogenization_results.load
 ```
 
 #### Elastic properties
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results.build_compliance_matrix2D
+    .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results.voigt_reuss_parameters
+    .. automethod:: homogenization_results.build_compliance_matrix2D
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results.get_angular_properties
+    .. automethod:: homogenization_results.voigt_reuss_parameters
 
-    .. automethod:: tostada.physics.Lattice_Particle_Method_gpu.homogenization_results.directional_properties
+    .. automethod:: homogenization_results.get_angular_properties
+
+    .. automethod:: homogenization_results.directional_properties
 ```
 
 ## Optics
@@ -462,64 +532,80 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ### MEEP media
 
 ```{eval-rst}
-.. autoclass:: tostada.util.materials.Material
+.. currentmodule:: tostada.util.materials
+
+.. autoclass:: Material
 ```
 
 ```{eval-rst}
-    .. automethod:: tostada.util.materials.Material.Meep_medium
+    .. currentmodule:: tostada.util.materials
 
-    .. automethod:: tostada.util.materials.Material.meep_dispersion
+    .. automethod:: Material.Meep_medium
 
-    .. automethod:: tostada.util.materials.Material.create_dispersion
+    .. automethod:: Material.meep_dispersion
+
+    .. automethod:: Material.create_dispersion
 ```
 
 ### Meep Geometry
 
 ```{eval-rst}
-.. autoclass:: tostada.physics.meep_geometry.Meep_geometry
+.. currentmodule:: tostada.physics.meep_geometry
+
+.. autoclass:: Meep_geometry
 ```
 
 ```{eval-rst}
-    .. automethod:: tostada.physics.meep_geometry.Meep_geometry.create_meep_geometry
+    .. currentmodule:: tostada.physics.meep_geometry
 
-    .. automethod:: tostada.physics.meep_geometry.Meep_geometry.meep_geom_from_pointdist
+    .. automethod:: Meep_geometry.create_meep_geometry
 
-    .. automethod:: tostada.physics.meep_geometry.Meep_geometry.meep_geom_from_phasedist
+    .. automethod:: Meep_geometry.meep_geom_from_pointdist
+
+    .. automethod:: Meep_geometry.meep_geom_from_phasedist
 ```
 
 ### Postprocessing MEEP fields
 
 ```{eval-rst}
-.. autoclass:: tostada.util.postprocess_meep_fields.Postprocess_fields
+.. currentmodule:: tostada.util.postprocess_meep_fields
+
+.. autoclass:: Postprocess_fields
 ```
 
 
 ```{eval-rst}
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.create_kparallel
+    .. currentmodule:: tostada.util.postprocess_meep_fields
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.get_angles
+    .. automethod:: Postprocess_fields.create_kparallel
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.helicity_basis_vectors
+    .. automethod:: Postprocess_fields.get_angles
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.theta_mask
+    .. automethod:: Postprocess_fields.helicity_basis_vectors
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.Helicitytransform
+    .. automethod:: Postprocess_fields.theta_mask
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.backscattered_efficiencies
+    .. automethod:: Postprocess_fields.Helicitytransform
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Postprocess_fields.transmitted_efficiencies
+    .. automethod:: Postprocess_fields.backscattered_efficiencies
+
+    .. automethod:: Postprocess_fields.transmitted_efficiencies
 ```
 
 ### Saving MEEP fields
 
 ```{eval-rst}
-.. autoclass:: tostada.util.postprocess_meep_fields.Save_meepfields
+.. currentmodule:: tostada.util.postprocess_meep_fields
+
+.. autoclass:: Save_meepfields
 ```
 
 ```{eval-rst}
-    .. automethod:: tostada.util.postprocess_meep_fields.Save_meepfields.create_dataset
+    .. currentmodule:: tostada.util.postprocess_meep_fields
 
-    .. automethod:: tostada.util.postprocess_meep_fields.Save_meepfields.save_fluxes
+    .. automethod:: Save_meepfields.create_dataset
+
+    .. automethod:: Save_meepfields.save_fluxes
 ```
 
 ## Visualization and utilities
@@ -527,84 +613,106 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ### Visualize
 
 ```{eval-rst}
-.. autoclass:: tostada.plot_util.Visualize
+.. currentmodule:: tostada.plot_util
+
+.. autoclass:: Visualize
 ```
 
 #### Plotting
 
 ```{eval-rst}
-    .. automethod:: tostada.plot_util.Visualize.plot_distribution
+    .. currentmodule:: tostada.plot_util
 
-    .. automethod:: tostada.plot_util.Visualize.plot_reciprocal_space
+    .. automethod:: Visualize.plot_distribution
 
-    .. automethod:: tostada.plot_util.Visualize.plot_real_space_correlation
+    .. automethod:: Visualize.plot_reciprocal_space
 
-    .. automethod:: tostada.plot_util.Visualize.plot_principal_ACF
+    .. automethod:: Visualize.plot_real_space_correlation
 
-    .. automethod:: tostada.plot_util.Visualize.plot_colors
+    .. automethod:: Visualize.plot_principal_ACF
 
-    .. automethod:: tostada.plot_util.Visualize.plot_polar
+    .. automethod:: Visualize.plot_colors
 
-    .. automethod:: tostada.plot_util.Visualize.plot_detected_polygons
+    .. automethod:: Visualize.plot_polar
 
-    .. automethod:: tostada.plot_util.Visualize.plot_structure_metric
+    .. automethod:: Visualize.plot_detected_polygons
 
-    .. automethod:: tostada.plot_util.Visualize.plot_fields
+    .. automethod:: Visualize.plot_structure_metric
+
+    .. automethod:: Visualize.plot_fields
 ```
 
 ### ColourSystem
 
 ```{eval-rst}
-.. autoclass:: tostada.color_system.ColourSystem
+.. currentmodule:: tostada.color_system
+
+.. autoclass:: ColourSystem
 ```
 
 #### Colour conversion
 
 ```{eval-rst}
-    .. autofunction:: tostada.color_system.xyz_from_xy
+    .. currentmodule:: tostada.color_system
 
-    .. automethod:: tostada.color_system.ColourSystem.gamma_correct
+    .. autofunction:: xyz_from_xy
 
-    .. automethod:: tostada.color_system.ColourSystem.colorize_spectra
+    .. automethod:: ColourSystem.gamma_correct
 
-    .. automethod:: tostada.color_system.ColourSystem.xyz_to_rgb
+    .. automethod:: ColourSystem.colorize_spectra
 
-    .. automethod:: tostada.color_system.ColourSystem.xyz_to_rgb_with_luminance
+    .. automethod:: ColourSystem.xyz_to_rgb
 
-    .. automethod:: tostada.color_system.ColourSystem.rgb_to_hex
+    .. automethod:: ColourSystem.xyz_to_rgb_with_luminance
 
-    .. automethod:: tostada.color_system.ColourSystem.spec_to_xyz
+    .. automethod:: ColourSystem.rgb_to_hex
 
-    .. automethod:: tostada.color_system.ColourSystem.spectrum_to_XYZ
+    .. automethod:: ColourSystem.spec_to_xyz
 
-    .. automethod:: tostada.color_system.ColourSystem.XYZ_to_xyz
+    .. automethod:: ColourSystem.spectrum_to_XYZ
 
-    .. automethod:: tostada.color_system.ColourSystem.spec_to_rgb
+    .. automethod:: ColourSystem.XYZ_to_xyz
 
-    .. automethod:: tostada.color_system.ColourSystem.XYZ_to_RGB
+    .. automethod:: ColourSystem.spec_to_rgb
+
+    .. automethod:: ColourSystem.XYZ_to_RGB
 ```
 
 ### Spectrum
 
 ```{eval-rst}
-    .. autoclass:: tostada.util.Utility.Spectrum
+    .. currentmodule:: tostada.util.Utility
+
+    .. autoclass:: Spectrum
 ```
 
 #### Angular spectra
 
 ```{eval-rst}
-    .. automethod:: tostada.util.Utility.Spectrum.interpolate_kspace
+    .. currentmodule:: tostada.util.Utility
 
-    .. automethod:: tostada.util.Utility.Spectrum.Angular_spectrum
+    .. automethod:: Spectrum.interpolate_kspace
+
+    .. automethod:: Spectrum.Angular_spectrum
 ```
 
 ### File input and output
 
 ```{eval-rst}
-    .. autofunction:: tostada.util.Utility.read_file
+    .. currentmodule:: tostada.util.Utility
 
-    .. autofunction:: tostada.util.Utility.save_distribution
+    .. autofunction:: read_file
 
-    .. autofunction:: tostada.util.Utility.load_distribution
+    .. autofunction:: save_distribution
+
+    .. autofunction:: load_distribution
+```
+
+### Device information
+
+```{eval-rst}
+    .. currentmodule:: tostada
+
+    .. autofunction:: device_info
 ```
 
