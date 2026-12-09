@@ -3,7 +3,7 @@ import autograd.numpy as np
 import scipy as sp
 from tostada.Statistics import RSA_distribution_function,Sq_analytic
 from tostada.Optimization import Optimization
-import os
+import warnings
 from scipy.stats import binned_statistic,norm,cauchy,halfnorm
 
 class Pointprocess:
@@ -42,16 +42,28 @@ class Pointprocess:
         self.ax = ax
         self.ay = ay if ay is not None else ax
         self.az = az if az is not None else ax
-        self.is_3D = is_3D
-        self.BoxSize = BoxSize
+        self.is_3D = bool(is_3D)
         self.ndim = 2*np.logical_not(self.is_3D) + 3*self.is_3D
-        if (np.isscalar(self.BoxSize)==True):
-            self.BoxSize = [self.BoxSize,self.BoxSize,self.is_3D*self.BoxSize]
+        self.BoxSize = self._normalize_boxsize(BoxSize)
         self.diameter = diameter
         self.particle_density = 1/(self.ax*self.ay*self.az**self.is_3D)
+        self.volume = (self.BoxSize[0] * self.BoxSize[1]* (self.BoxSize[2] if self.is_3D else 1.0))
         self.estimated_particles = int(self.particle_density * (self.BoxSize[0]*self.BoxSize[1]*self.BoxSize[2]**self.is_3D) )
-        #if (np.mod(self.BoxSize/self.ax,2)!=0):
-        #    self.BoxSize = int((self.BoxSize/self.ax)+1)*self.ax
+
+    def _normalize_boxsize(self, BoxSize):
+        """Return BoxSize as [Lx, Ly, Lz]. Lz is 0.0 in 2D."""
+        L = np.atleast_1d(np.asarray(BoxSize, dtype=float)).ravel()
+        if L.size == 1:
+            return [L[0], L[0], L[0]*self.is_3D]
+        if L.size == 2:
+            if self.is_3D:
+                raise ValueError("BoxSize has 2 entries but is_3D=True. Pass a scalar (cubic box) or [Lx, Ly, Lz].")
+            return [L[0], L[1], 0.0]
+        if L.size == 3:
+            if not self.is_3D and L[2] != 0.0:
+                warnings.warn("Lz ignored because is_3D=False.", stacklevel=2)
+            return [L[0], L[1], L[2]*self.is_3D]
+        raise ValueError(f"BoxSize must have 1, 2 or 3 entries, got {L.size}.") 
     
     def poisson(self,seed=None,is_periodic=True):
         """
@@ -68,10 +80,12 @@ class Pointprocess:
         """
         if seed is not None:
             np.random.seed(seed)
-        coords = np.random.uniform(-1,1,[self.estimated_particles,self.ndim+1]) # since numbers are uncorrelated, the pts can be generated in 3D regardless
+        coords = np.random.uniform(-1,1,[self.estimated_particles,len(self.BoxSize)]) # since numbers are uncorrelated, the pts can be generated in 3D regardless
         coords = coords*np.array(self.BoxSize) # if Lz=0, the z will be forced to 0.
+        L = np.array(self.BoxSize, dtype=float)
+        Lsafe = np.where(L > 0, L, 1.0) 
         if (is_periodic==True):
-            pointconfig = PointDistribution(np.mod(coords,self.BoxSize[0]) - np.array(self.BoxSize)/2,self.diameter,self.BoxSize) 
+            pointconfig = PointDistribution(np.mod(coords,Lsafe) - L/2,self.diameter,self.BoxSize)
         else:
             pointconfig = PointDistribution(coords,self.diameter,self.BoxSize) 
         return pointconfig
@@ -190,15 +204,20 @@ class Pointprocess:
             pointconfig = PointDistribution(coords[~out],self.diameter,self.BoxSize)
         return pointconfig
 
-    def hex_lattice(self, noise=0,is_periodic=False):
+    def hex_lattice(self, noise=0,is_periodic=False,stacking="ABA"):
         """
-        Pertubed hexagonal lattice in 2D. Currently only uses uncorrelated noise. Returns a PointDistribution object for further analysis.
+        Pertubed hexagonal lattice in 2D/3D. Currently only uses uncorrelated noise. Returns a PointDistribution object for further analysis.
         
         Parameters
         ----------
         noise : float
             Un-correlated perturbations. Normalized to lattice constants.        
-
+        
+        stacking : {"ABA", "AAA", "ABC"}
+                    3D only; ignored when self.is_3D is False. 
+                    "ABA" : hcp (layer spacing fixed by geometry), 
+                    "AAA" : columnar / hexagonally packed cylinders (layer spacing = self.az), 
+                    "ABC" : fcc along [111].
         Returns
         -------
         PointDistribution object 
@@ -210,32 +229,55 @@ class Pointprocess:
         cols = int(np.ceil(self.BoxSize[0] / spacing))
         rows = int(np.ceil(self.BoxSize[1] / (spacing * np.sqrt(3) / 2)))
 
-        # Create meshgrid for even and odd rows
         x_even = np.arange(0, cols * spacing, spacing)
         x_odd = x_even + spacing / 2
         y = np.arange(0, rows * spacing * np.sqrt(3) / 2, spacing * np.sqrt(3) / 2)
-        #y = y[:-1]
-        # Generate grid points
+
         x_even_grid, y_even_grid = np.meshgrid(x_even, y[::2])
         x_odd_grid, y_odd_grid = np.meshgrid(x_odd, y[1::2])
 
-        # Flatten and concatenate the grids
-        x_coords = np.concatenate([x_even_grid.flatten(), x_odd_grid.flatten()]) 
-        y_coords = np.concatenate([y_even_grid.flatten(), y_odd_grid.flatten()]) 
-        particle_num = int(len(x_coords))
-        # Combine x and y coordinates into a single array
-        coords = np.column_stack((x_coords + np.random.uniform(low=-noise*(spacing/2),high=noise*(spacing/2),size=particle_num) , 
-                                  y_coords + np.random.uniform(low=-noise*(spacing/2),high=noise*(spacing/2),size=particle_num) ))
-
-        # Filter points within the given width and height
-        if (is_periodic==True):
-            coords = np.c_[coords[:,0],coords[:,1],np.zeros(coords[:,0].shape[0])] #- (self.BoxSize/2)
-            pointconfig = PointDistribution(np.mod(coords,self.BoxSize[0]) - np.array(self.BoxSize)/2,self.diameter,self.BoxSize)
+        x_coords = np.concatenate([x_even_grid.flatten(), x_odd_grid.flatten()])
+        y_coords = np.concatenate([y_even_grid.flatten(), y_odd_grid.flatten()])
+        if self.is_3D:
+            if stacking == "AAA": 
+                dz = self.az
+                shifts = [(0.0, 0.0)]
+            elif stacking == "ABA":
+                dz = spacing * np.sqrt(2/3)        # hcp: c/2, set by geometry
+                shifts = [(0.0, 0.0),(spacing/2, spacing*np.sqrt(3)/6)]
+            elif stacking == "ABC":
+                dz = spacing * np.sqrt(2/3)        # fcc viewed along [111]
+                shifts = [(0.0, 0.0),(spacing/2, spacing*np.sqrt(3)/6),(0.0, spacing*np.sqrt(3)/3)]
+            else:
+                raise ValueError(f"stacking must be 'ABA', 'AAA' or 'ABC', got {stacking!r}.")
+            layers = max(int(np.ceil(self.BoxSize[2] / dz)), 1)
+            xs, ys, zs = [], [], []
+            for k in range(layers):
+                sx, sy = shifts[k % len(shifts)]
+                xs.append(x_coords + sx)
+                ys.append(y_coords + sy)
+                zs.append(np.full(x_coords.shape, k * dz))
+            x_coords = np.concatenate(xs)
+            y_coords = np.concatenate(ys)
+            z_coords = np.concatenate(zs)
         else:
-            coords = coords[(coords[:, 0] < self.BoxSize[0]) & (coords[:, 1] < self.BoxSize[1] )]
-            coords = np.c_[coords[:,0],coords[:,1],np.zeros(coords[:,0].shape[0])] #- (self.BoxSize/2)
-            pointconfig = PointDistribution(coords - np.array(self.BoxSize)/2,self.diameter,[self.BoxSize[0],self.BoxSize[1] ,0 ])
-        #pointconfig = PointDistribution(coords,self.diameter,[self.BoxSize, (np.max(coords[:,1]-np.min(coords[:,1]))) * np.sqrt(3) / 2  ])
+            z_coords = np.zeros_like(x_coords)
+        particle_num = int(len(x_coords))
+        jit = np.random.uniform(-noise*spacing/2, noise*spacing/2,size=(particle_num, 3))  
+        jit[:, 2] *= self.is_3D
+        coords = np.column_stack((x_coords, y_coords, z_coords)) + jit
+        box = np.array([self.BoxSize[0], self.BoxSize[1],
+                        self.BoxSize[2] if self.is_3D else 1.0])
+        if (is_periodic == True):
+            coords = np.mod(coords, box)
+            pointconfig = PointDistribution(coords - np.array(self.BoxSize)/2,self.diameter, self.BoxSize)
+        else:
+            keep = (coords[:, 0] < self.BoxSize[0]) & (coords[:, 1] < self.BoxSize[1]) 
+            if self.is_3D:
+                keep &= (coords[:, 2] < self.BoxSize[2])
+            coords = coords[keep]
+            pointconfig = PointDistribution(
+                coords - np.array(self.BoxSize)/2, self.diameter,[self.BoxSize[0], self.BoxSize[1], self.BoxSize[2]*self.is_3D])
         return pointconfig
     
     def fourier_dual_ocp(self,q_f=None,init_state=None,**kwargs):
@@ -540,3 +582,111 @@ class Pointprocess:
         pointconfig = PointDistribution(coords,D0,self.BoxSize)
         print("number of experiments:"+str(i))
         return pointconfig
+
+    def metropolis(self,potential,kT,r_cut=None,potential_kwargs=None,init_state=None,
+                        external=None,external_kwargs=None,is_periodic=True,z_periodicity=None,
+                        ndim=None,seed=None,**kwargs):
+        """
+        Equilibrium point distribution under an arbitrary isotropic pair potential, sampled with
+        NVT Metropolis Monte-Carlo in 2D/3D.
+
+        Unlike the reciprocal-space methods above, which impose a target S(q) at zero temperature,
+        this is a forward model: the interaction is prescribed and the structure is whatever that
+        interaction produces at a finite temperature kT.
+    
+        Parameters
+        ----------
+
+        potential : callable
+            Pair potential u(r,**potential_kwargs) evaluated on an array of pair distances. Any
+            callable of this shape works. See Statistics.py for yukawa_potential_hard,
+            inverse_power_potential, wca_potential, hertzian_potential, lennard_jones_potential,
+            square_well_potential and tabulated_potential.
+
+        kT : float
+            Temperature in units of the energy scale of the potential (kB = 1).
+
+        r_cut : float, optional
+            Interaction range. Pairs beyond r_cut are ignored, so it must be large enough that
+            u(r_cut) is negligible. If None, 4*ax capped at 0.45*min(Lx,Ly).
+
+        potential_kwargs : dict, optional
+            Parameters forwarded to `potential`, e.g. dict(eps=5,kappa=0.5,...).
+
+        init_state : tostada.PointDistribution, optional
+            Starting configuration. If None, a perturbed rectangular lattice is used. A lattice is
+            the safe default for a potential with a hard core: Metropolis never accepts a move that
+            creates an overlap, so a configuration that starts overlap-free stays overlap-free,
+            whereas a poisson process starts with overlaps that can take many sweeps to anneal out.
+            For a soft potential (wca, hertzian, gaussian-like) self.poisson() is equally fine.
+
+        external : callable, optional
+            External field u_ext(pos,**external_kwargs) acting on a single particle. Use
+            Statistics.harmonic_potential for a trap along one axis.
+
+        external_kwargs : dict, optional
+            Parameters forwarded to `external`.
+
+        is_periodic : bool, optional
+            Periodic boundaries along x and y. Default : True
+
+        z_periodicity : bool, optional
+            Periodic boundaries along z. If None, defaults to self.is_3D, so a 3D box is periodic
+            in all three directions. Set False for a confined monolayer held by an external trap.
+            Default : None
+
+        ndim : int, optional
+            Force 2 or 3. If None, uses self.ndim. Set it to 3 when init_state is a distribution
+            that was built flat and given a z-column afterwards, since PointDistribution fixes its
+            own ndim at construction time.
+
+        seed : int, optional
+            Random seed for reproducibility.
+
+        Returns
+        -------
+
+        tostada.PointDistribution object
+
+        The sampler is kept as self.mc, so self.mc.energies, self.mc.acceptance and
+        self.mc.samples remain available after the run.
+
+        kwargs
+        ------
+        Forwarded to MonteCarlo.run(). The useful ones:
+
+        n_sweeps : int
+            Production sweeps. Default : 2000
+        n_equil : int
+            Equilibration sweeps, the only ones during which the step size is tuned. Default : 500
+        delta : float
+            Trial displacement in units of dmean/2. Default : 1.0
+        delta_z : float
+            Separate trial displacement along z, for confined 3D systems.
+        stride : int
+            Store a configuration every `stride` production sweeps in self.mc.samples, for
+            ensemble averages of S(q) or g(r).
+        report_every : int
+            Print energy and acceptance every this many sweeps. 0 silences it.
+        """
+        from tostada.monte_carlo import MonteCarlo
+        if (r_cut is None):
+            r_cut = np.minimum(4.0*self.ax, 0.45*np.min(self.BoxSize[:2]))
+            print ('r_cut undefined. Choosing r_cut = {r}'.format(r=r_cut))
+        if (init_state is None):
+            print ('Initial state undefined. Choosing a perturbed rectangular lattice.')
+            if seed is not None:
+                np.random.seed(seed)
+            pts = self.rect_lattice(noise=0.7)
+        else:
+            pts = init_state
+        z_periodicity = self.is_3D if z_periodicity is None else z_periodicity
+        self.mc = MonteCarlo(pts,potential,kT=kT,r_cut=r_cut,
+                            potential_kwargs=potential_kwargs,
+                            external=external,external_kwargs=external_kwargs,
+                            is_periodic=is_periodic,z_periodicity=z_periodicity,
+                            ndim=self.ndim if ndim is None else ndim,seed=seed)
+        n_sweeps = kwargs.pop('n_sweeps',2000)
+        n_equil  = kwargs.pop('n_equil',500)
+        pointconfig = self.mc.run(n_sweeps=n_sweeps,n_equil=n_equil,**kwargs)
+        return pointconfig     

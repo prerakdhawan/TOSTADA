@@ -440,7 +440,129 @@ def percolation(image, phase=0, connectivity=1):
         spans.append(bool(np.intersect1d(np.unique(lo[lo > 0]), np.unique(hi[hi > 0])).size))
     return dict(n_clusters=int(n), largest_fraction=float(sizes.max()/im.sum()), spans=spans)
 
- 
+def euler_density(mask, resolution=1.0, periodic=False):
+    r"""
+    Euler characteristic per unit area from local 2x2 configurations (Gray's corner count). 2D only. Used in Morphology.minkowski.
+
+    Unlike chi itself this is a property of the MATERIAL, not of the window: 
+    a stripe severed by the image border creates no corner, so there is no truncation bias. 
+
+    Parameters
+    ----------
+    
+    mask : ndarray
+        Image of 0s and 1s. 
+    
+    resolution : float
+        Resolution in microns
+    
+    periodic : bool
+        If the image is periodic or not.
+    
+    Returns
+    -------
+    euler_density : float
+        Euler characteristic per unit area.
+    """
+    m = np.asarray(mask, dtype=int)
+    if m.ndim != 2:
+        raise ValueError("euler_density is implemented for 2D only.")
+    if periodic:
+        a, b = m, np.roll(m, -1, 1)
+        c, d = np.roll(m, -1, 0), np.roll(np.roll(m, -1, 0), -1, 1)
+    else:
+        a, b, c, d = m[:-1, :-1], m[:-1, 1:], m[1:, :-1], m[1:, 1:]
+    s = a + b + c + d
+    n1 = int((s == 1).sum())
+    n3 = int((s == 3).sum())
+    nd = int((((a == 1) & (d == 1) & (b == 0) & (c == 0)) |
+              ((b == 1) & (c == 1) & (a == 0) & (d == 0))).sum())
+    euler_density = ((n1 - n3 + 2*nd)/4.0)/(a.size*resolution**2)
+    return euler_density
+
+def euler_characteristic(mask, periodic=False):
+    r"""
+    Euler characteristic of the cubical complex on pixel/voxel centres (face connectivity). Exact integer, 2D and 3D. Used in Morphology.minkowski.
+
+    Parameters
+    ----------
+
+    mask : ndarray
+        Image of 0s and 1s. 
+    
+    periodic : bool
+        If the image is periodic or not.
+
+    Returns
+    -------
+    euler_characteristic : float
+        Euler characteristic of the mask.
+    
+    """
+    m = np.asarray(mask, dtype=bool)
+    if m.ndim == 2:
+        if periodic:
+            rt, dn = np.roll(m, -1, 0), np.roll(m, -1, 1)
+            E = (m & rt).sum() + (m & dn).sum()
+            F = (m & rt & dn & np.roll(rt, -1, 1)).sum()
+        else:
+            E = (m[:-1, :] & m[1:, :]).sum() + (m[:, :-1] & m[:, 1:]).sum()
+            F = (m[:-1, :-1] & m[1:, :-1] & m[:-1, 1:] & m[1:, 1:]).sum()
+        return int(m.sum()) - int(E) + int(F)
+    if m.ndim == 3:
+        if not periodic:
+            return int(measure.euler_number(m, connectivity=1))
+        R = lambda a, d: np.roll(a, -1, axis=d)
+        V = m.sum()
+        E = sum((m & R(m, d)).sum() for d in range(3))
+        F = sum((m & R(m, d1) & R(m, d2) & R(R(m, d1), d2)).sum()
+                for d1, d2 in ((0, 1), (0, 2), (1, 2)))
+        C = (m & R(m, 0) & R(m, 1) & R(m, 2) & R(R(m, 0), 1)
+            & R(R(m, 0), 2) & R(R(m, 1), 2) & R(R(R(m, 0), 1), 2)).sum()
+        return int(V) - int(E) + int(F) - int(C)
+
+def interface_measure(img, level, resolution=1.0, periodic=False):
+    r"""
+    Total interface: length in 2D (marching squares), area in 3D (marching cubes). Also returns ``int kappa ds`` in 2D (NaN in 3D).
+    """
+    img = np.asarray(img, dtype=float)
+    if img.ndim == 3:
+        v, f, _, _ = measure.marching_cubes(img, level=level,
+                                            spacing=(resolution,)*3)
+        return measure.mesh_surface_area(v, f), np.nan
+    N = np.array(img.shape[:2])
+    if periodic:
+        big, off = np.tile(img, (3, 3)), N.astype(float)
+    else:
+        big = np.pad(img, 1, 'constant', constant_values=img.min())
+        off = np.ones(2)
+    L = Ik = 0.0
+    for c in measure.find_contours(big, level):
+        c = c - off
+        closed = np.allclose(c[0], c[-1])
+        if closed:
+            c = c[:-1]
+        seg = np.roll(c, -1, axis=0) - c
+        ds = np.hypot(seg[:, 0], seg[:, 1])
+        t = seg/np.maximum(ds, 1e-30)[:, None]
+        tn = np.roll(t, -1, axis=0)
+        ang = np.arctan2(t[:, 0]*tn[:, 1] - t[:, 1]*tn[:, 0],
+                         t[:, 0]*tn[:, 0] + t[:, 1]*tn[:, 1])
+        if closed:
+            mid, apos = c + 0.5*seg, np.roll(c, -1, axis=0)
+        else:
+            ds, mid = ds[:-1], (c + 0.5*seg)[:-1]
+            apos = c[1:-1]
+            ang = ang[:len(apos)]
+        if periodic:
+            L += ds[np.all((mid >= 0) & (mid < N), axis=1)].sum()*resolution
+            Ik += ang[np.all((apos >= 0) & (apos < N), axis=1)].sum()
+        else:
+            keep = np.all((mid >= 0) & (mid <= N-1), axis=1)
+            L  += ds[keep].sum()*resolution
+            Ik += ang.sum()
+    return L, -Ik
+
 def rho_analytic(h, param, option='gaussian'):
     """
     Analytic functions for correlation functions. Can be used to generate a gaussian random field which can then be used for a texture or a microstructure.
@@ -654,6 +776,144 @@ def harmonic_potential(pos,A,r0=0,axis=2):
     coord = pos[axis]
     return 0.5 * A * (coord-r0)**2
 
+def inverse_power_potential(x, eps, sigma, n, r_c):
+    """
+    Inverse-power-law repulsion, eps*(sigma/r)^n, cut and shifted to zero at r_c.
+ 
+    A one-parameter family spanning most of the soft-repulsive reference systems
+    used in hyperuniformity studies: n=1 is the Coulomb one-component plasma,
+    n=3 the dipolar interaction, n=6 the van der Waals repulsion, and large n
+    approaches hard spheres.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Strength of the interaction.
+    sigma : float
+        Length scale of the interaction, typically the particle diameter.
+    n : float
+        Exponent of the power law. Larger n is a harder interaction.
+    r_c : float
+        Critical length beyond which the distances are ignored.
+    """
+    x = np.asarray(x, dtype=float)
+    u = eps * np.power(sigma / np.where(x > 0, x, 1e-12), n)
+    return np.where(x < r_c, u - eps * (sigma / r_c) ** n, 0.0)
+ 
+def wca_potential(x, eps, sigma):
+    """
+    Weeks-Chandler-Andersen potential: the Lennard-Jones core cut and shifted at
+    its minimum, so the interaction is purely repulsive and continuous. The
+    standard reference fluid, i.e. what disorder looks like with no attraction
+    and no long-range correlation. The range is fixed at 2**(1/6)*sigma.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Strength of the interaction.
+    sigma : float
+        Length scale of the interaction, typically the particle diameter.
+    """
+    x = np.asarray(x, dtype=float)
+    r_c = 2.0 ** (1.0 / 6.0) * sigma
+    s6 = np.power(sigma / np.where(x > 0, x, 1e-12), 6)
+    return np.where(x < r_c, 4.0 * eps * (s6 ** 2 - s6) + eps, 0.0)
+ 
+def hertzian_potential(x, eps, sigma):
+    """
+    Hertzian contact repulsion, eps*(1-r/sigma)^(5/2) for overlapping particles
+    and zero beyond contact. The finite-energy soft-sphere model of the jamming
+    community (foams, emulsions, soft colloids), and the other classic route to
+    near-hyperuniform configurations.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Strength of the interaction at full overlap.
+    sigma : float
+        Contact distance, i.e. the sum of the two particle radii.
+    """
+    x = np.asarray(x, dtype=float)
+    return np.where(x < sigma, eps * np.power(np.clip(1.0 - x / sigma, 0.0, None), 2.5), 0.0)
+ 
+def lennard_jones_potential(x, eps, sigma, r_c):
+    """
+    Lennard-Jones 12-6 potential, cut and shifted to zero at r_c. The attractive
+    tail drives clustering and condensation, giving the non-hyperuniform
+    counterpart to the purely repulsive potentials above.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Depth of the potential well.
+    sigma : float
+        Distance at which the potential crosses zero.
+    r_c : float
+        Critical length beyond which the distances are ignored.
+    """
+    x = np.asarray(x, dtype=float)
+    s6 = np.power(sigma / np.where(x > 0, x, 1e-12), 6)
+    sc = np.power(sigma / r_c, 6)
+    return np.where(x < r_c, 4.0 * eps * (s6 ** 2 - s6) - 4.0 * eps * (sc ** 2 - sc), 0.0)
+ 
+def square_well_potential(x, eps, sigma, lam):
+    """
+    Hard core of diameter sigma with a square well of depth eps out to lam*sigma.
+    The simplest short-range attraction, and a minimal model of depletion in a
+    colloid-polymer mixture, where lam-1 plays the role of the polymer size.
+    The discontinuity is harmless in Monte-Carlo, unlike in molecular dynamics.
+ 
+    Parameters
+    ----------
+    x : float or ndarray
+        Distance of the particle-pair.
+    eps : float
+        Depth of the well. Positive eps is an attraction.
+    sigma : float
+        Hard-core diameter. Pairs closer than this are rejected.
+    lam : float
+        Width of the well in units of sigma. Must be larger than 1.
+    """
+    x = np.asarray(x, dtype=float)
+    return np.where(x < sigma, 1e10, np.where(x < lam * sigma, -eps, 0.0))
+ 
+def tabulated_potential(r_table, u_table):
+    """
+    Turn a numerically known potential into a callable u(x) of the same shape as
+    the analytic potentials above. Linearly interpolates (r_table, u_table) and
+    returns zero beyond the end of the table.
+ 
+    Use this for a potential that only exists as data: measured from an
+    experiment, inverted from a pair correlation function, or obtained by
+    transforming a reciprocal-space potential back to real space.
+ 
+    Parameters
+    ----------
+    r_table : ndarray
+        Monotonically increasing distances.
+    u_table : ndarray
+        Potential energy at each distance in r_table.
+ 
+    Returns
+    -------
+    u : callable
+        Function u(x) evaluating the tabulated potential at distances x.
+    """
+    r_table = np.asarray(r_table, dtype=float)
+    u_table = np.asarray(u_table, dtype=float)
+    def u(x):
+        return np.interp(np.asarray(x, dtype=float), r_table, u_table,
+                         left=u_table[0], right=0.0)
+    return u
+
 class Morphology:
     r"""
     Evaluate the morphological properties of the distribution. Discrete objects/voids are detected by first finding contours and later approximating each with a closed polygon.
@@ -669,6 +929,12 @@ class Morphology:
 
     smax : int
         Maximum order until which the structure metrics are to be evaluated. For example, ``smax=6`` captures ``q0, q1, ..., q6``. Will be stored as ``self.smax``.
+
+    morphology_type : str
+        Type of morphology present in the distribution. Object/pore-like or bincontinuous percolating like. Options are:
+        'discrete' : discrete objects/pores. 
+        'bicont' : bicontinuous spinodal/labyrinth like morphologies. 
+        Default : 'discrete'
     
     kwargs : dict, optional
         Keyword arguments to be passed to :meth:`PhaseDistribution.get_morphological_parameters <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters>` 
@@ -701,11 +967,17 @@ class Morphology:
     ----------
     .. [1] Anisotropy analysis by IMT. morphometry.org. https://morphometry.org/theory/anisotropy-analysis-by-imt (02.12.2026)
     """
-    def __init__(self, distribution=None,smax=6,**kwargs):
+    def __init__(self, distribution=None,smax=6,morphology_type='discrete',**kwargs):
         self.distribution = distribution
         self.smax=smax
-        self.positions, self.polygons,self.psi, self.orientations, self.coordination_numbers, self.properties = self.morphology(**kwargs)
-
+        self.morphology_type = morphology_type
+        self.orientations = self.coordination_numbers = self.properties = None
+        self.positions = self.polygons = self.psi = None
+        self.minkowski = None
+        if self.morphology_type == 'discrete':
+            self.positions, self.polygons,self.psi, self.orientations, self.coordination_numbers, self.properties = self.morphology(**kwargs)
+        else:
+            self.minkowski = distribution.get_morphological_parameters_continuous(**kwargs)
     def morphology(self,**kwargs):
         polygons,positions,regionprops = self.distribution.get_morphological_parameters(**kwargs)
         psi,orientations,n_coord = self.structure_metrics(polygons)
@@ -752,7 +1024,15 @@ class Morphology:
             out.append((L, phi))
         return np.array(out)
 
-    def structure_metrics(self,polygons):
+    def _require_discrete(self, name):
+        if self.morphology_type != 'discrete':
+            raise RuntimeError(
+                "{n}() describes individual objects and is undefined for "
+                "morphology='continuous': a percolating phase has no separate "
+                "objects to assign a centre, an orientation or a coordination "
+                "number to. Use .minkowski instead.".format(n=name))
+            
+    def structure_metrics(self,polygons,complex=False):
         """
         Evaluates the normalized Minkowski Structure Metrics for each object/void in the PhaseDistribution. 
         Each structure metric ``q0,q1,...,qs`` qualitatively captures the s-fold symmetry.
@@ -767,9 +1047,10 @@ class Morphology:
         psi : numpy.ndarray 
             Array of shape ``(N, smax+1)`` containing Minkowski structure metrics up till the order ``self.smax`` for each M polygons. psi[:,0] contains perimeter of each polygon.
         """
+        self._require_discrete('structure_metrics')
         s = np.arange(self.smax+1)
         num_poly = len(polygons)
-        psi = np.zeros([num_poly,s.shape[0]])
+        psi = np.zeros([num_poly,s.shape[0]]) if complex==False else np.zeros([num_poly,s.shape[0]],dtype=np.complex64)
         thetas = np.zeros([num_poly,s.shape[0]])
         n_coordination = np.zeros(num_poly, dtype=int)
         for i in range(num_poly):
@@ -778,7 +1059,7 @@ class Morphology:
             if (len(den)==0):
                 continue
             psi_ = np.sum(den[:,0]*np.exp(1j*np.outer(s,den[:,1])),axis=1)
-            psi[i,:] = np.abs(psi_)/np.abs(psi_[0])
+            psi[i,:] = np.abs(psi_)/np.abs(psi_[0]) if complex==False else psi_/np.abs(psi_[0])
             psi[i,0] = np.abs(psi_[0])
             thetas[i,:] = np.nan_to_num(np.angle(psi_)/(s+1e-10))
             n_coordination[i] = len(poly)
@@ -816,6 +1097,7 @@ class Morphology:
         numpy.ndarray 
             Array of shape ``(N,)`` containing :math:`m_i` for each particle (dimensionless).
         """
+        self._require_discrete('misorientation_angles')
         tree = cKDTree(self.positions,boxsize=[Lx,Ly]) if is_periodic else cKDTree(self.positions)
         # FIXED: dists first, then idx
         pairlist = tree.query(self.positions, k=k_neighbors+1)[1]
@@ -854,10 +1136,11 @@ class Morphology:
         numpy.ndarray
             Array of shape ``(M,)`` containing scalar values for each detected object in ``self.properties``.
         """
+        self._require_discrete('get_local_properties')
         prop_array = np.array([getattr(p,option) for p in self.properties])
         return prop_array
 
-    def get_morphology_stats(self, ax=None, skipind=1, orientations=False, plot_results=True, **kwargs):
+    def get_morphology_stats(self, ax=None, skipind=1, orientations=False, plot_results=True, coherence=False, **kwargs):
         """
         Morphological statistics of the detected shapes. Takes mean and standard deviation of each Minkowski structure metrics and plots a bar chart for summary.
         The mean and standard deviation are later accesible as ``self.mean_stats`` and ``self.std_stats``, respectively.
@@ -876,6 +1159,9 @@ class Morphology:
         plot_results : bool
             If True, plots the morphological statistics. Default is True.
 
+        coherence : bool
+                    If True, uses complex psi to compute statistics for coherency. If False, uses abs(psi) and computes simple cell statistics. Default : False
+
         kwargs : dict, optional
             Additional keyword arguments passed to :meth:`~matplotlib.axes.Axes.bar`.
 
@@ -885,8 +1171,13 @@ class Morphology:
             Matplotlib axes containing the detected polygons. Can be used to combine several plots.
             If ``plot_results`` is False, returns a tuple containing the mean and standard deviation of the morphological statistics.
         """
-        self.mean_stats = np.mean(self.psi[skipind:,:],axis=0)
-        self.std_stats = np.std(self.psi[skipind:,:],axis=0)
+        self._require_discrete('get_morphology_stats') 
+        if (coherence==True):
+            psi, _ , _ = self.structure_metrics(self.polygons,complex=True) 
+        else:
+            psi = self.psi
+        self.mean_stats = np.abs(np.mean(psi[skipind:,:],axis=0))
+        self.std_stats = np.abs(np.std(psi[skipind:,:],axis=0))
         self.mean_stats_orientations = np.mean(self.orientations[skipind:,:],axis=0)
         self.std_stats_orientations = np.std(self.orientations[skipind:,:],axis=0)
         if plot_results==True:
@@ -897,7 +1188,8 @@ class Morphology:
             if (orientations==True):
                 ax.bar(np.arange(self.smax+1)[1:],self.mean_stats_orientations[1:],width=0.2,yerr=self.std_stats_orientations[1:],**kwargs)
             else:
-                ax.bar(np.arange(self.smax+1)[1:],self.mean_stats[1:],width=0.2,yerr=self.std_stats[1:],**kwargs)
+                yerr = 0 if coherence else self.std_stats[1:] 
+                ax.bar(np.arange(self.smax+1)[1:],self.mean_stats[1:],width=0.2,yerr=yerr,**kwargs)
             #ax.set_ylim(0,1)
             ax.set_xlabel('Structure metrics $q_m$',fontsize=14)
             return ax
@@ -929,6 +1221,7 @@ class Morphology:
             label_img : numpy.ndarray of int
                 Binary image with the drawn polygon(s). Pixels inside the polygon(s) are 1, and outside are 0.
             """
+            self._require_discrete('draw_polygon')
             label_img = np.zeros(shape, dtype=np.int32)
             if type(polygon_ind) == int:
                 polygon = np.asarray(self.polygons[polygon_ind]).squeeze() + shift_vec

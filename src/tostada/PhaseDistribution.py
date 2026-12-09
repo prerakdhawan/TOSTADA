@@ -1,11 +1,10 @@
-import cv2
 import autograd.numpy as np
 from skimage import filters, measure,draw
 from skimage.color import rgb2gray
-import matplotlib.pyplot as plt
 import tostada.Statistics as stats
 from tostada.Statistics import Morphology
 import pickle
+from scipy import fft as sfft
 
 class PhaseDistribution:
     r"""
@@ -62,9 +61,12 @@ class PhaseDistribution:
         self._resolution = resolution
         self.ndim = image.ndim
         self._compute_fft_axes()
-        #TODO: [Code] volumefraction is only set here -> stale after in-place changes (use the property below and delete this line).
         #TODO: [Code] cached ACF and Xq_averaged are not reset when image or resolution change! might be confusing
-        self.volumefraction = np.mean(image)
+        #self.volumefraction = np.mean(image)
+    
+    @property
+    def volumefraction(self):
+        return np.mean(self._image) 
 
     @property
     def image(self):
@@ -158,7 +160,7 @@ class PhaseDistribution:
         print ('File loaded with filename {f}'.format(f=filename+'.pkl'))
         return A 
     
-    def compute_principal_ACF(self):
+    def compute_principal_ACF(self,**kwargs):
         r"""
         Returns the autocorrelation along each axis of the image using the results of :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`.
 
@@ -170,7 +172,7 @@ class PhaseDistribution:
             The first column of each sub-array is the distance :math:`h_i` from the center in microns (``0, resolution, 2*resolution, ...``), the second column is the autocorrelation value :math:`C(h_i)`.
         """
         if not hasattr(self, 'ACF'):
-            C = self.Autocovariance()
+            C = self.Autocovariance(**kwargs)
         if self.ndim==3:
             czz = self.ACF[-1][self.BoxSize[0]//2,self.BoxSize[1]//2,self.BoxSize[2]//2 : ]
             cxx = self.ACF[-1][self.BoxSize[0]//2:,self.BoxSize[1]//2,self.BoxSize[2]//2  ]
@@ -253,7 +255,7 @@ class PhaseDistribution:
         self.Xq = self.Spectraldensity(window=window,form_factor=form_factor,alpha=alpha)
         self.Xq_averaged = stats.angular_average(self.Xq,dkx=2*np.pi/self.Lx)
         return self.Xq,self.Xq_averaged
-    
+
     def get_morphological_parameters(self,**kwargs):
         """
         Computes morphological parameters of the phase distribution, such as the area and perimeter of individual regions. Note: Currently only supports 2D images.
@@ -297,12 +299,12 @@ class PhaseDistribution:
         tol = kwargs.get('tolerance',1)
         polygons = []
         label_img = np.zeros(coords_max-coords_min,dtype=np.int32)
-        x0 = self.Lx[0] - pad if is_periodic else 0
-        y0 = self.Ly[0] - pad if is_periodic else 0
+        x0 = self.Lx - pad if is_periodic else 0
+        y0 = self.Ly - pad if is_periodic else 0
         for i in range(len(contours)):
             poly = contours[i]
-            mask = np.bool(np.prod(isin_box(poly),axis=1))
-            if (np.bool(np.prod(mask))):
+            mask = np.all(isin_box(poly), axis=1)
+            if mask.all():
                 poly = measure.approximate_polygon(poly,tolerance=tol)[:,None]*self.resolution
                 polygons.append(poly)
         for i,poly in enumerate(polygons,start=1):
@@ -317,7 +319,65 @@ class PhaseDistribution:
         polygons = [arr - (3/2)*np.array(self.BoxSize)[:self.ndim]*self.resolution for arr in polygons ] if is_periodic else polygons
         return polygons, positions, regionprops
 
-    def compute_morphology(self,smax=6,**kwargs):
+    def get_morphological_parameters_continuous(self, level=None, phase_ind=1, full=False, **kwargs):
+        r"""
+        Global morphology of a continuous / bicontinuous two-phase medium. Different from get_morphological_parameters where the morphology is constructed from discrete features.
+        Returns the complete Minkowski set for the dimension, plus the non-additive descriptors.
+
+        Parameters 
+        ------
+        level : float
+            grayscale value along which the contours are present. Tune this for detecting the objects/pores. Passed to skimage's marching cubes for computing iso-valued curves.
+        
+        phase_ind : int
+            Value identifying the phase to analyse. 0 is the pore phase by convention. Default : 1
+
+        full : bool
+            If True, returns lineal path and spherical contact distribution. Default : False (Computationally expensive).
+
+        kwargs
+        ------
+
+        is_periodic : bool
+            Does the image obey periodic boundaries. Suitable for numerically generated samples with periodic conditions. Default : False.
+        
+        """
+        img = np.asarray(self.image, dtype=float)
+        if level is None:
+            level = 0.5*(np.min(img) + np.max(img))
+        is_periodic = kwargs.get('is_periodic', False)
+        mask = (img > level) if phase_ind == 1 else (img <= level)
+        self.mask = mask
+        if mask.all() or not mask.any():
+            raise ValueError("level={l} leaves a single phase; no interface exists.".format(l=level))
+
+        res = float(np.min(np.broadcast_to(np.asarray(self.resolution, float),(self.ndim,))))
+        A = float(np.prod(np.asarray(self.BoxSize[:self.ndim], float)))*res**self.ndim
+        S, Ik = stats.interface_measure(img, level, res, periodic=is_periodic)
+        chi = stats.euler_characteristic(mask, periodic=is_periodic)
+
+        out = {'level': float(level), 'ndim': int(self.ndim),
+               'is_periodic': bool(is_periodic),
+               'volume_fraction': float(mask.mean()),      # M0
+               'specific_interface': S/A,                  # M1
+               'euler_number': int(chi),                   # M2 (2D) / M3 (3D)
+               'euler_density': chi/A if self.ndim==3 else stats.euler_density(mask, res, periodic=is_periodic)}
+        binary = PhaseDistribution(mask.astype(np.uint8), resolution=self.resolution)
+        out['percolation'] = binary.Percolation(phase_ind)
+        c = binary.chord_length(phase_ind=phase_ind)
+        mc = np.array([x.mean() if x.size else np.nan for x in c])
+        out['mean_chord'] = mc
+        out['chord_anisotropy'] = float(np.nanmax(mc)/np.nanmin(mc))
+        out['mean_chord_predicted'] = ((np.pi if self.ndim == 2 else 4.0)
+                                       * out['volume_fraction']
+                                       / out['specific_interface'])
+        if full:
+            out['chords'] = c
+            out['lineal_path'] = binary.lineal_path(phase_ind)
+            out['pore_size_cdf'] = binary.SphericalContactDistribution()
+        return out
+    
+    def compute_morphology(self, smax=6, morphology_type='discrete', **kwargs):
         """
         Construct a :class:`~tostada.Statistics.Morphology` object containing the shape properties of the detected objects/voids. 
         Currently, yields center-of-mass of each arbitrarily shaped object/void, their interfacial length (perimeter) and the shape descriptors capturing the local s-fold symmetries in the system. 
@@ -328,6 +388,12 @@ class PhaseDistribution:
         smax : int, default: 6
             Maximum order until which the structure metrics are to be evaluated.
             For example, ``smax=6`` captures ``q0, q1, ..., q6``.
+
+        morphology_type : str
+            Type of morphology present in the distribution. Object/pore-like or bincontinuous percolating like. Options are:
+            'discrete' : discrete objects/pores. 
+            'bicont' : bicontinuous spinodal/labyrinth like morphologies. 
+            Default : 'discrete'
         
         **kwargs : dict, optional
             Additional keyword arguments passed to the :class:`~tostada.Statistics.Morphology` and therefore to :meth:`~tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters`, see its documentation for details.
@@ -338,94 +404,12 @@ class PhaseDistribution:
             This object contains information about the centers of mass of detected objects, their coordinates as well as their normalized Minkowski structure metrics.
             The detected objects can be visualized using :meth:`~tostada.plot_util.Visualize.plot_detected_polygons`
         """
-        Mor = Morphology(self,smax, **kwargs)
+        Mor = Morphology(self,smax,morphology_type=morphology_type, **kwargs)
         self.morphology = Mor
         print ('Morphology object created')
         return Mor
     
-    def get_resolution(self,scale_sem=1,test=False,binarized=True,vmin=100,vmax=160): 
-        """
-        Estimate the resolution from the scale bar of an SEM image and set ``self.resolution``.
-
-        The scale bar is searched in the bottom-left corner of the image using Canny edge
-        detection and a Hough line transform. Requires the file ``SEM_scalebar.PNG`` in the
-        current working directory and an 8-bit grayscale image.
-        Experimental: not yet tested on many images.
-
-        Parameters
-        ----------
-        scale_sem : float, default: 1
-            Length of the scale provided in the SEM image (in microns).
-
-        test : bool, default: False
-            If True, displays intermediate results for debugging purposes.
-
-        binarized : bool, default: True
-            If False, the image is contrast-enhanced and thresholded first (this overwrites ``self.image``).
-
-        vmin : int, default: 100
-            Threshold value, pixels below this value will be set to 0. Only used when ``binarized=False``.
-            
-        vmax : int, default: 160
-            Value assigned to pixels above the threshold.
-
-        Examples
-        --------
-        >>> img = cv2.imread('SEM_image.PNG', cv2.IMREAD_GRAYSCALE)
-        >>> pd = PhaseDistribution(img)
-        >>> pd.get_resolution(scale_sem=1, binarized=False)
-        """
-        if (binarized==False):
-            contrast_enhanced_image = cv2.equalizeHist(self.image)
-            # Apply a fixed threshold
-            _, self.image = cv2.threshold(contrast_enhanced_image, vmin, vmax, cv2.THRESH_BINARY)
-
-        template_image_path = 'SEM_scalebar.PNG'
-        template_image = cv2.imread(template_image_path, cv2.IMREAD_GRAYSCALE)
-        contrast_enhanced_template = cv2.equalizeHist(template_image)
-        _, binary_template_image = cv2.threshold(contrast_enhanced_template, 100, 160, cv2.THRESH_BINARY)
-        # Perform template matching
-        result = cv2.matchTemplate(self.image, binary_template_image, cv2.TM_CCOEFF_NORMED)
-        # Get the location of the best match
-        min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
-
-        # Get the size of the template
-        template_height, template_width = template_image.shape
-        # Draw a bounding box around the detected scale bar
-        top_left = max_loc
-        #detected_image = cv2.cvtColor(self.image, cv2.COLOR_GRAY2BGR)
-#        edges = cv2.Canny(self.image[top_left[1]:top_left[1]+template_height,top_left[0]:top_left[0]+template_width],50,150,apertureSize=3) 
-        edges = cv2.Canny(self.image[-70:-10,10:200],50,150,apertureSize=3) #only views bottom-left of the image
-        # Apply HoughLinesP method to 
-        # to directly obtain line end points
-
-        lines = cv2.HoughLinesP(
-                    edges, # Input edge image
-                    1, # Distance resolution in pixels
-                    np.pi/180, # Angle resolution in radians
-                    threshold=20, # Min number of votes for valid line
-                    minLineLength=7, # Min allowed length of line
-                    maxLineGap=10 # Max allowed gap between line for joining them
-                    )
-        for line in lines:
-            _line = line.ravel()
-            dx = np.abs(_line[0]-_line[2])
-            dy = np.abs(_line[1]-_line[3])
-            if (dy==0):
-                template_width=dx+2
-                #print (dx)
-                x1,y1,x2,y2 = _line
-        if (test==True):
-            plt.imshow(self.image)
-            buffer=20
-            #plt.plot([top_left[0]+x1,top_left[0]+x2],[self.BoxSize[0]-y1,self.BoxSize[0]-y2],color='tab:red',linewidth=2)
-            plt.plot([10+x1,10+x2],[self.BoxSize[0]-y1+buffer,self.BoxSize[0]-y2+buffer],color='tab:red',linewidth=2)
-            plt.title('Scalebar length = {m} pixels'.format(m=template_width))
-            print ('topleft=',top_left)
-        self.resolution = scale_sem/template_width
-
-    
-    def Spectraldensity(self, form_factor=True, window=None, alpha=0.1):
+    def Spectraldensity(self,form_factor=True,window=None,alpha=0.1):
         r"""
         Computes the Spectral Density :math:`X(\mathbf{k})` for the given 2D or 3D phase distribution from the FFT of the mean-subtracted image:
 
@@ -461,7 +445,7 @@ class PhaseDistribution:
         """
         mask = np.ones(self.BoxSize) if window is None else filters.window(('tukey',alpha), self.BoxSize) 
         norm_factor = np.sum(mask) if window is None else np.sum(mask**2)
-        xq = np.fft.fftshift(np.fft.fftn(mask * (self.image - self.volumefraction) ))
+        xq = sfft.fftshift(sfft.fftn(mask * (self.image - self.volumefraction), workers=-1))
         xq = np.abs(xq)**2 /norm_factor
         if (self.ndim==3):
             [_fftx,_ffty,_fftz] = np.meshgrid(self.ffty,self.fftx,self.fftz)
@@ -474,7 +458,7 @@ class PhaseDistribution:
         Xqdata = np.concatenate((data, xq[None,:,:]), axis=0) 
         return Xqdata
 
-    def Autocovariance(self):
+    def Autocovariance(self,subtract_mean=True):
         r"""
         Two-point correlation function (autocovariance) of the image and the corresponding real-space distances, computed via FFT (Wiener-Khinchin theorem) assuming periodic boundaries:
 
@@ -495,9 +479,10 @@ class PhaseDistribution:
         .. _acf-1: 
         .. [1] \S. Torquato, *Random Heterogeneous Materials: Microstructure and Macroscopic Properties*, Springer, New York, 2002, Sec. 2.2.5.
         """
-        F = np.fft.fftn(self.image)/np.size(self.image)
+        im = np.asarray(self.image, dtype=float) - np.mean(self.image) if subtract_mean else np.asarray(self.image, dtype=float)
+        F = sfft.rfftn(im,workers=-1)/np.size(self.image)
         power_spectrum = np.abs(F) ** 2
-        autocov = np.fft.ifftn(power_spectrum).real*np.size(self.image) 
+        autocov = sfft.irfftn(power_spectrum,s=self.BoxSize,workers=-1).real*np.size(self.image) 
         autocov = np.fft.fftshift(autocov)     # Center the result
         if (self.ndim==3):
             [X,Y,Z] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[1]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[0]),np.linspace(-self.Lz/2,self.Lz/2,self.BoxSize[2]))
@@ -753,6 +738,66 @@ class PhaseDistribution:
             loc = fftconvolve(im, kern, mode='valid') / kern.sum()
             out.append(loc.var())
         return np.c_[np.atleast_1d(R_list), out]
+    
+    def chord_length(self, phase_ind=0, axis=None):
+        r"""
+        Chord lengths of `phase` measured along lines parallel to each axis.
+        The mean chord length is tied to the specific surface :math:`s`:
+        :math:`\bar{\ell} = \pi \phi / s` in 2D and :math:`4 \phi / s` in 3D, which makes it an independent check on any surface-area estimate. 
+        Returning per-axis lists also exposes anisotropy, which direction-averaged descriptors cannot.
+    
+        Parameters
+        ----------
+        phase_ind : int, default: ``0``
+            Value identifying the phase to analyse. 0 is the pore phase by convention.
+        axis : int, optional
+            Restrict to one axis. If None, all axes are returned.
+    
+        Returns
+        -------
+        ndarray
+            1D array of chord lengths in physical units along each axes.
+        """
+        def _runs(line, val):
+            m = np.concatenate(([False], line == val, [False]))
+            d = np.diff(m.astype(np.int8))
+            return np.flatnonzero(d == -1) - np.flatnonzero(d == 1)
+        res = np.broadcast_to(np.asarray(self.resolution, float), (self.ndim,))
+        axes = range(self.ndim) if axis is None else [axis]
+        out = []
+        for ax in axes:
+            arr = np.moveaxis(self.image, ax, -1).reshape(-1, self.BoxSize[ax])
+            out.append(np.concatenate([_runs(row, phase_ind) for row in arr])*res[ax])
+        mean_chord = np.array([c.mean() for c in out])
+        return out[0] if axis is not None else out
+    
+    def lineal_path(self, phase_ind, r_max=None):
+        r"""
+        Lineal-path function :math:`L(r)`: the probability that a line segment of length
+        :math:`r`, placed at random, lies entirely inside `phase`.
+    
+        Measures linear connectivity, which two-point statistics miss: two media can share
+        an :math:`S_2(r)` and differ completely in whether a phase is connected.
+    
+        Parameters
+        ----------
+        phase_ind : int, default: ``0``
+            Value identifying the phase to analyse. 0 is the pore phase by convention.
+        r_max : float, optional
+            Largest segment length. Defaults to the longest chord present.
+    
+        Returns
+        -------
+        ndarray of shape ``(N, 2)``
+            Column 0 is :math:`r`, column 1 is :math:`L(r)` normalised to :math:`L(0) = 1`.
+        """
+        res = float(np.min(np.broadcast_to(np.asarray(self.resolution, float), (self.ndim,))))
+        cl = self.chord_length(phase_ind=phase_ind)
+        allc = np.concatenate(cl)/res
+        kmax = int(allc.max()) if r_max is None else int(round(r_max/res))
+        ks = np.arange(0, kmax+1)
+        num = np.array([np.sum(np.clip(allc - k + 1, 0, None)) for k in ks])
+        return np.c_[ks*res, num/num[0]]
 
     def remove_plane(self):
         """

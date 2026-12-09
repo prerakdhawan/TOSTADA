@@ -1,9 +1,7 @@
 import numpy as np
-from scipy.spatial.distance import cdist
 from tostada.PhaseDistribution import PhaseDistribution
 import tostada.Statistics as stats
 from tostada.Statistics import Morphology
-from scipy.stats import binned_statistic
 import jax
 import jax.numpy as jnp
 import scipy.special as ss
@@ -465,8 +463,8 @@ class PointDistribution:
         resolution = kwargs.get('resolution',0.01)
         if (method=='voronoi'):
             phase = self.Phaseobject_voronoi(resolution,rad=kwargs.get('rad',2),output=False)
-        elif (method=='trivalent'):
-            phase = self.Phaseobject_trivalent(resolution,rad=kwargs.get('rad',2),output=False)
+        elif (method=='delaunay'):
+            phase = self.Phaseobject_delaunay(resolution,rad=kwargs.get('rad',2),output=False)
         pad_int = int(pad/phase.resolution)
         def isin_box(v):
             return np.logical_and(np.greater(v, coords_min ), np.less(v, coords_max ) )
@@ -1243,24 +1241,24 @@ class PointDistribution:
     
     def Phaseobject_voronoi(self, resolution, rad=1, boundary_mask = None, skip_edges=None, output=True):
         r"""
-        Creates a "2D" two-phase media from the point-pattern through Voronoi tessellation. Currently only implemented in 2D and with periodic boundaries.
-        It finds the finite vertices from the Voronoi cells and dilates them using given radii to form a porous microstructure.
+        Creates a 2D/3D two-phase media from the point-pattern through Voronoi tessellation. It finds the finite ridges of the Voronoi cells and dilates them using given radii to form a porous microstructure.
+        In 2D the ridges are the cell edges; in 3D they are the cell faces, whose boundary segments form the strut network of an open-cell foam.
         If the point distribution is periodic, the resulting phase distribution will also inherit the periodicity.
 
         Parameters
         ----------
         resolution : float
             Resolution of each pixel in microns.
-        
-        rad : int, default: 1
-            Side length of the footprint used for dilating the network. If not provided, the result phase distribution is simply a one-pixel network. The side length of the footprint can be tuned to obtain a given volume fraction.
-        
+
+        rad : int, optional
+            Approximate strut thickness in pixels. Struts are written as the set of voxels within a Euclidean distance ``rad/2`` of each ridge segment, so the thickness is same in every direction.
+
         boundary_mask : int, optional
-            Treatment of the boundary with a mask of M pixels on each edge. 
+            Treatment of the boundary with a mask of M pixels on each edge.
             If unspecified, assumes no masking. In such a case, phase is periodic only if underlying point-distribution is periodic.
 
         skip_edges : int, optional
-            Maximum number of edges to randomly skip when generating the phase distribution (drawn with replacement). If None, no edges are skipped.
+            Number of randomly chosen struts to omit, for introducing defects. Indices refer to the de-duplicated edge list.
 
         output : bool, default: True
             Whether to print the volume fraction of the generated phase distribution and its resolution.
@@ -1270,58 +1268,67 @@ class PointDistribution:
         PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
         
         """
-        def isin_box(v):
-            return np.logical_and( (x_min < v[0] < x_max), (y_min < v[1] < y_max) )
-        #vor = Voronoi(self.tessellate()[:,:2])
         vor = Voronoi(self.tessellate()[:,:self.ndim])
         padding = int(1.0/resolution)*resolution
         resolution = (padding+self.BoxSize[0]+padding)/((padding+self.BoxSize[0]+padding)//resolution)
-        x_min, x_max = - self.BoxSize[0]/2 - padding, self.BoxSize[0]/2 + padding
-        y_min, y_max = - self.BoxSize[1]/2 - padding, self.BoxSize[1]/2 + padding
+        lo = -np.array(self.BoxSize[:self.ndim])/2 - padding
+        hi =  np.array(self.BoxSize[:self.ndim])/2 + padding
+        inbox = np.all((lo < vor.vertices[:,:self.ndim]) & (vor.vertices[:,:self.ndim] < hi), axis=1)
         valid_edges = []
         for vpair in vor.ridge_vertices:
             if -1 in vpair:
                 continue  # Skip infinite ridges
-            v0, v1 = vor.vertices[vpair[0]], vor.vertices[vpair[1]]
-            if isin_box(v0) and isin_box(v1):
-                valid_edges.append((v0, v1))
-        valid_edges = np.array(valid_edges)
-        rand_edges = np.random.randint(0,valid_edges.shape[0],skip_edges) if skip_edges is not None else None
-        psi = np.zeros([int((y_max-y_min)/resolution),int((x_max - x_min)/resolution) ])
-        #psi = np.zeros(np.int32(np.array(self.BoxSize)[:self.ndim]/resolution  ))
-        for i,(v0, v1) in enumerate(valid_edges):
-            v0_ = np.int64((v0 - np.array([x_min, y_min]))/resolution)
-            v1_ = np.int64((v1 - np.array([x_min, y_min]))/resolution)
-                #line(v0_,v0_[1])
-            line_mask = line(v0_[1],v0_[0],v1_[1],v1_[0])
-            if (np.isin(i,rand_edges)):
-                continue
+            if len(vpair) == 2:
+                segs = [(vpair[0], vpair[1])]
             else:
-                psi[line_mask] = 1
-        
-        #psi = binary_dilation(psi[int(padding/resolution):-int(padding/resolution),
-        #                            int(padding/resolution):-int(padding/resolution)],
-        #                            footprint=np.ones([rad,rad]))
-        psi = binary_dilation(psi,footprint=np.ones([rad,rad]))
+                segs = [(vpair[k], vpair[(k+1) % len(vpair)]) for k in range(len(vpair))]
+            for a, b in segs:
+                if inbox[a] and inbox[b]:
+                    valid_edges.append((a,b) if a<b else (b,a))
+        valid_edges = list(dict.fromkeys(valid_edges))
+        rand_edges = set(np.random.randint(0,len(valid_edges),skip_edges).tolist()) if skip_edges is not None else set()
 
-        clipped_phase = psi[int(padding/resolution):-int(padding/resolution),
-                                    int(padding/resolution):-int(padding/resolution)]
+        n = [int((hi[d]-lo[d])/resolution) for d in range(self.ndim)]
+        psi = np.zeros(n[::-1], dtype=bool)
+        V = ((vor.vertices[:,:self.ndim] - lo)/resolution)[:,::-1]
+        r = max(rad/2.0, 0.71)
+        r_int = int(np.ceil(r))
+        for i,(a, b) in enumerate(valid_edges):
+            if (i in rand_edges):
+                continue
+            p0, p1 = V[a], V[b]
+            blo = np.maximum(np.floor(np.minimum(p0,p1)).astype(int) - r_int, 0)
+            bhi = np.minimum(np.ceil(np.maximum(p0,p1)).astype(int) + r_int + 1, psi.shape)
+            if np.any(bhi <= blo):
+                continue
+            box = tuple(slice(blo[d], bhi[d]) for d in range(self.ndim))
+            g = np.ogrid[box]
+            d = p1 - p0
+            L2 = float(d @ d)
+            if L2 == 0:
+                dist2 = sum((g[k] - p0[k])**2 for k in range(self.ndim))
+            else:
+                t = np.clip(sum((g[k] - p0[k])*d[k] for k in range(self.ndim))/L2, 0.0, 1.0)
+                dist2 = sum((g[k] - p0[k] - t*d[k])**2 for k in range(self.ndim))
+            psi[box] |= (dist2 <= r*r)
+
+        p = int(padding/resolution)
+        clipped_phase = psi[tuple(slice(p,-p) for _ in range(self.ndim))]
         if (boundary_mask is not None):
             print ('Masking boundaries by {b} microns'.format(b=boundary_mask*resolution))
-            clipped_phase[:boundary_mask,:] = 1
-            clipped_phase[-boundary_mask:,:] = 1
-            clipped_phase[:,:boundary_mask] = 1
-            clipped_phase[:,-boundary_mask:] = 1
+            for ax in range(self.ndim):
+                sl = [slice(None)]*self.ndim
+                sl[ax] = slice(0,boundary_mask);          clipped_phase[tuple(sl)] = 1
+                sl[ax] = slice(-boundary_mask,None);      clipped_phase[tuple(sl)] = 1
 
         Phase = PhaseDistribution(clipped_phase, resolution=self.BoxSize[0]/clipped_phase.shape[0])
         if (output==True):
             print ('Volume fraction of generated phase = {v} with resolution = {r}'.format(v=Phase.volumefraction,r=Phase.resolution))
         return Phase 
 
-    def Phaseobject_trivalent(self, resolution, rad=1, boundary_mask=None,output=True):
-        r"""
-        Creates a "2D" trivalent two-phase media from the point-pattern through Centroidal Tessellation. Creates a trivalent network whose volume fraction is decided by ``rad``.
-        Works with periodic point patterns by tessellating and then cropping to the central box.
+    def Phaseobject_delaunay(self, resolution, rad=1, boundary_mask=None,output=True):
+        """
+        Creates a "2D" Delaunay two-phase media from the point-pattern through Centroidal Tessellation. Works with periodic point patterns by tessellating and then cropping to the central box.
         
         Parameters
         ----------
@@ -1446,76 +1453,28 @@ class PointDistribution:
         self.positions = pts
         return None
 
-    def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None,output=True):
-        r"""
-        Creates 2D phase distribution using Centroidal Voronoi Tessellation (CVT) from the relaxed point distribution obtained via Lloyd's algorithm.
-        Uses Voronoi vertices (trihedral coordination) like in the literature.
+    def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None, output=True):
+        """
+        Creates a phase distribution from a Centroidal Voronoi Tessellation: the points are relaxed with Lloyd's algorithm and the resulting Voronoi network is dilated.
+        Equivalent to ``Phaseobject_voronoi`` on a Lloyd-relaxed point set.
 
         Parameters
         ----------
         resolution : float
             Resolution of each pixel in microns.
-
-        rad : int, default: 1
-            Side length of the footprint used for dilating Voronoi edges.
-
-        n_lloyd : int, default: 10
+        rad : int, optional
+            Side of the dilation footprint (controls wall thickness).
+        n_lloyd : int, optional
             Number of Lloyd relaxation iterations.
-
-        boundary_mask : int or None, optional
+        boundary_mask : int, optional
             Masking of boundary region.
-
         output : bool, default: True
             Whether to print the volume fraction of the generated phase distribution and its resolution.
-
-        Returns
-        -------
-        PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
         """
-        #TODO: fails for n_lloyd >= 1 (default 10) with a ValueError in filter_polygons. Probable cause: the 9N tessellated points are passed to lloyd_relaxation with the old BoxSize.
-        # --- Step 1: Lloyd relaxation ---
-        pts = self.tessellate()[:,:2]
-        relaxed_pts = self.lloyd_relaxation(pts, n_iter=n_lloyd)
-
-        # --- Step 2: Voronoi from relaxed points ---
-        vor = Voronoi(relaxed_pts)
-        padding = int(1.0/resolution)*resolution
-        resolution = (padding+self.BoxSize[0]+padding)/((padding+self.BoxSize[0]+padding)//resolution)
-        x_min, x_max = - self.BoxSize[0]/2 - padding, self.BoxSize[0]/2 + padding
-        y_min, y_max = - self.BoxSize[1]/2 - padding, self.BoxSize[1]/2 + padding
-
-        # --- Step 3: Draw Voronoi edges (between vertices) ---
-        psi = np.zeros([int((x_max-x_min)/resolution),
-                        int((y_max-y_min)/resolution)], dtype=bool)
-
-        for vpair in vor.ridge_vertices:
-            if -1 in vpair:
-                continue  # skip infinite
-            v0, v1 = vor.vertices[vpair[0]], vor.vertices[vpair[1]]
-            if (x_min <= v0[0] <= x_max and y_min <= v0[1] <= y_max and
-                x_min <= v1[0] <= x_max and y_min <= v1[1] <= y_max):
-                p0 = np.int64((v0 - [x_min, y_min]) / resolution)
-                p1 = np.int64((v1 - [x_min, y_min]) / resolution)
-                rr, cc = line(p0[0], p0[1], p1[0], p1[1])
-                psi[rr, cc] = 1
-
-        # --- Step 4: Dilate walls ---
-        psi = binary_dilation(psi, footprint=np.ones((rad, rad)))
-
-        # --- Step 5: Crop to central box ---
-        clipped_phase = psi[int(padding/resolution):-int(padding/resolution),
-                            int(padding/resolution):-int(padding/resolution)]
-
-        if boundary_mask is not None:
-            clipped_phase[:boundary_mask,:] = 1
-            clipped_phase[-boundary_mask:,:] = 1
-            clipped_phase[:,:boundary_mask] = 1
-            clipped_phase[:,-boundary_mask:] = 1
-
-        Phase = PhaseDistribution(clipped_phase, resolution=self.BoxSize[0]/clipped_phase.shape[0])
-        if (output==True):
-            print ('Volume fraction of generated phase = {v} with resolution = {r}'.format(v=Phase.volumefraction,r=Phase.resolution))
-        return Phase
+        relaxed = PointDistribution(self.lloyd_relaxation(n_iter=n_lloyd),
+                                    diameter=self.diameter, BoxSize=self.BoxSize)
+        return relaxed.Phaseobject_voronoi(resolution, rad=rad,
+                                           boundary_mask=boundary_mask, output=output)
 
     def SpectralDensity(self):
         r"""
