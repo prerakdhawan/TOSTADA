@@ -48,7 +48,7 @@ class Pointprocess:
         if (np.isscalar(self.BoxSize)==True):
             self.BoxSize = [self.BoxSize,self.BoxSize,self.is_3D*self.BoxSize]
         self.diameter = diameter
-        self.particle_density = 1/np.power(self.ax,self.ndim) 
+        self.particle_density = 1/(self.ax*self.ay*self.az**self.is_3D)
         self.estimated_particles = int(self.particle_density * (self.BoxSize[0]*self.BoxSize[1]*self.BoxSize[2]**self.is_3D) )
         #if (np.mod(self.BoxSize/self.ax,2)!=0):
         #    self.BoxSize = int((self.BoxSize/self.ax)+1)*self.ax
