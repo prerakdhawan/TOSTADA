@@ -13,7 +13,7 @@ import warnings
 
 def angular_average(data,dkx):
     """
-    1D-Angular average of any object in real or reciprocal space. Can be used for Phase,Point,Texture distribution. 
+    1D-Angular average of any object in real or reciprocal space. Can be used for Phase-, Point- and Texture distribution. 
     Should be of the form ``data[0],data[1],.., = mapping quantites`` (real space or reciprocal space) and ``data[-1]=quantity`` to be averaged.
 
     Parameters
@@ -47,7 +47,7 @@ def angular_average(data,dkx):
 def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
                smooth=False, smooth_window=5, peak_factor=0.5, fit_param=False,
                q_fit_max=None, q_fit_frac=0.45, peak_prominence=0.10, median_window=5):
-    """
+    r"""
     Full-width at half-maximum (FWHM) and hyperuniformity index H of a 1D spectral density or structure factor. Intended for hyperuniform disordered (HuD) processes. 
     The input is the radially averaged reciprocal-space data, typically produced by ``angular_average()``.
  
@@ -133,8 +133,8 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
 
     References
     ----------
-    .. [1] S. Torquato, "Hyperuniform states of matter", Physics Reports 745, 1-95 (2018), section 11.1.6.
-    .. [2] S. Torquato, "Structural characterization of many-particle systems on approach to hyperuniform states", Phys. Rev. E 103, 052126 (2021).
+    .. [1] \S. Torquato, "Hyperuniform states of matter", Physics Reports 745, 1-95 (2018), section 11.1.6.
+    .. [2] \S. Torquato, "Structural characterization of many-particle systems on approach to hyperuniform states", Phys. Rev. E 103, 052126 (2021).
     """
     def moving_average(y, w):
         if w <= 1:
@@ -226,32 +226,66 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
 
 def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **kwargs):
     r"""
-    Computes the order metric :math:`\tau` from an angular-averaged Structure Factor or Spectral Density. Quantifies translational order in the system.
+    Computes the translational order metric :math:`\tau` from an angular-averaged structure factor or spectral density. Quantifies translational order in the system.
+
+    For a point system, :math:`\tau` measures the mean squared deviation of the pair correlation function :math:`g_2` from the ideal gas, :math:`h = g_2 - 1`. By Parseval's theorem it can be computed from the structure factor :math:`S(q)`:
+
+    .. math::
+
+        \tau = \frac{1}{D^{d}} \int h(\mathbf{r})^2\, \mathrm{d}^d r
+        = \frac{1}{(2\pi D)^{d}} \int |\tilde{h}(\mathbf{q})|^2\, \mathrm{d}^d q
+        = \frac{\Omega_d}{(2\pi D)^d} \int_{q_\mathrm{min}}^{q_\mathrm{max}} \tilde{h}(q)^2\, q^{d-1}\, \mathrm{d}q ,
+        \qquad \tilde{h}(q) = \frac{S(q) - w}{\rho}, \quad w = 1 \text{ for unweighted points}
+
+    where :math:`\rho = N/V`, :math:`D = \rho^{-1/d}` is the mean inter-particle distance and :math:`\Omega_d` is the surface area of the unit sphere in :math:`d` dimensions (:math:`2\pi` in 2D, :math:`4\pi` in 3D).
+    The last step uses the angular average. The integration runs from the first :math:`q` after skipping ``pad`` bins up to ``q_max`` (exclusive). 
+
+    For a two-phase system, :math:`\tau` is computed from the spectral density :math:`X(q)` (in pixel units) without subtracting a reference:
+
+    .. math::
+
+        \tau = \Delta^{d}\,\Omega_d \int_{q_\mathrm{min}}^{q_\mathrm{max}} X(q)^2\, q^{d-1}\, \mathrm{d}q
+
+    where :math:`\Delta` is the pixel size (``pre_factor = resolution**ndim`` in :meth:`~tostada.PhaseDistribution.PhaseDistribution.translational_order_metric`).
+    Since :math:`X(q)` has no baseline like :math:`S(q) = 1`, :math:`\tau` does not vanish for disordered systems and is only comparable for the same volume fraction, resolution, ``pad`` and ``q_max``.
 
     Parameters
     ----------
-    array : numpy.ndarray
-        Array of shape ``(n_bins, 2)``. 1D spectral density or structure factor. Could be passed from :func:`angular_average() <tostada.Statistics.angular_average>` or separately. 
-    
-    spectrum_type : str, default: 'sq'
-        Possible values: 'sq' for structure factor and 'xq' for spectral density.
+    array : ~numpy.ndarray
+        Array of shape ``(n_bins, 2)``. Angular-averaged structure factor or spectral density. Column 0 is the wavenumber :math:`q`, column 1 is :math:`S(q)` or :math:`X(q)`. Rows containing NaN are removed first. Typically obtained from :func:`angular_average() <tostada.Statistics.angular_average>`.
+
+    spectrum_type : str, default: 'Sq'
+        Type of the spectrum in ``array`` (case-insensitive). ``'sq'`` for a structure factor, ``'xq'`` for a spectral density. Determines which of the two formulas above is used.
 
     pad : int, default: 0
-        M pixels to be ignored from q=0.
-    
-    dim : int
-        Dimensions of the original distribution.
+        Number of leading bins (rows of ``array``) that are skipped, i.e. the integration starts at ``array[pad, 0]``. ``pad=1`` skips the ``q = 0`` bin, where the angular average is least reliable.
+
+    dim : int, default: 2
+        Dimension :math:`d` of the original distribution (2 or 3). It sets the factor :math:`q^{d-1}` and :math:`\Omega_d`. It is not inferred from ``array``.
 
     q_max : float, optional
-        Maximum q until which the summation must be carried out. If None, the maximum q from the data is used.
+        Upper integration limit in the same units as ``array[:, 0]``. The bin closest to ``q_max`` is used as the end of the slice and is **excluded** from the integral. If None, all bins except the last one are used.
 
     pre_factor : float, default: 1
-        Normalization for the metric.
+        Constant factor multiplied onto the result for both spectrum types. ``PhaseDistribution`` passes :math:`\Delta^d` (``resolution**ndim``) to convert from pixel units, for point patterns it stays 1.
+
+    **kwargs
+        Additional keyword arguments:
+
+        - **rho** (``float``): number density :math:`\rho = N/V` in the units of ``q``. **Required** for ``spectrum_type='sq'``, otherwise a ``ValueError`` is raised. Ignored for ``'xq'``.
+
+        - **weights_term** (``float``, `default`: ``1.0``): baseline that is subtracted from :math:`S(q)`, so :math:`\tilde{h} = (S - w)/\rho` with :math:`w` = ``weights_term``. For unweighted points :math:`w = 1`. For weighted points ``PointDistribution`` passes the mean squared weight :math:`\langle |w_j|^2 \rangle`. Only used for ``'sq'``.
+        
+        - **f_ref** (``float``, `default`: ``1.0``): reference amplitude. The result is divided by ``f_ref**4``. Only used for ``'sq'``.
     
     Returns
     -------
     tau : float
         Translational order metric :math:`\tau`
+
+    References
+    ----------
+    .. [1] \S. Torquato, "Hyperuniform states of matter", Physics Reports 745, 1-95 (2018), Sec. 8.4.3, Eq. (208). https://arxiv.org/abs/1801.06924
     """    
     array = array[(np.isnan(array)==False)[:,0]]
     pad = pad # M pixels away from zeroth peak 
@@ -334,7 +368,6 @@ def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_co
     -------
     r, H(r) : numpy.ndarray
         Array of shape ``(N, 2)``. First column is the radius, second is :math:`H(r)`.
-
     """
     image = np.asarray(image)
     pore = (image == 0)
@@ -663,8 +696,8 @@ class Morphology:
     coordination_numbers : numpy.ndarray
         Array of shape ``N`` containing the number of vertices (:math:`\approx` number of neighbors) for each polygon.
 
-    properties : numpy.ndarray
-        Object array of shape ``(M,)`` with ``RegionProperties`` objects, one per region, see :func:`~skimage.measure.regionprops`.
+    properties : list
+        List of length ``M`` with ``RegionProperties`` objects (in pixel units), one per region. Properties e.g. area, perimeter, eccentricity, orientation, etc. can be accessed as attributes, see :func:`~skimage.measure.regionprops` for further details.
 
     References
     ----------
