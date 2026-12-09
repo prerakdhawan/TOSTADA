@@ -660,7 +660,7 @@ class PhaseDistribution:
 
         Returns
         -------
-        Dmean : float
+        Dmean : numpy.float32
             Mean center-to-center distance of objects.
         """
         if not hasattr(self, 'Xq_averaged'):

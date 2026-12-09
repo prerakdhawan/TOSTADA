@@ -325,15 +325,13 @@ def dmean_from_qpeak(array,factor=2/np.sqrt(3)):
 
     Returns
     -------
-    dmean : numpy.ndarray
-        Array of shape (1,). Mean center to center distance of objects/pores.
+    dmean : float
+        Mean center to center distance of objects/pores.
     """
-    array = array[(np.isnan(array)==False)[:,0]]
-    max_value = np.max(array[:,1])
-    index = np.where(array[:,1]==max_value)[0]
-    q_peak = array[:,0][index]
+    array = array[~(np.isnan(array).any(axis=1))]
+    q_peak = array[np.argmax(array[:,1]),0]
     dmean = factor * (2*np.pi/q_peak)
-    return dmean
+    return float(dmean)
 
 def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_correction=True):
     r"""

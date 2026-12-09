@@ -423,7 +423,7 @@ class PointDistribution:
 
         Returns
         -------
-        Dmean : float
+        Dmean : numpy.float32
             Mean center-to-center distance of objects.
         """
         if not hasattr(self, 'Sq_averaged'):
