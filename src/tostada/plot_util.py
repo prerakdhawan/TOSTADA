@@ -190,7 +190,7 @@ class Visualize:
         if (n > 1) and (ax is None): 
             fig, axes,cbars = self._panel_grid(n, 2, panel=(5, 5))
             for d, row,cbrow in zip(self.distributions, axes,cbars):
-                Visualize(d).plot_real_space_correlation(ax=list(row),dr=dr ,Rmax=Rmax,vmax=vmax, cmap=cmap,cbar_ax=cbrow[0] **kwargs)
+                Visualize(d).plot_real_space_correlation(ax=list(row),dr=dr ,Rmax=Rmax,vmax=vmax, cmap=cmap,cbar_ax=cbrow[0], **kwargs)
             self._harmonise(axes[:, 0], share_scale=share_scale, equal_aspect=True)
             self._harmonise(axes[:, 1], share_scale=False, share_limits=True)
             return axes  

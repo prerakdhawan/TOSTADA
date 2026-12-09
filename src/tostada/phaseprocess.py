@@ -244,7 +244,7 @@ class Phaseprocess:
         img = rng.choice([0, 1], size=np.int32(np.array(self.BoxSize)/self.resolution), p=[1-self.volumefraction, self.volumefraction])
         return PhaseDistribution(img,self.resolution)
 
-    def bandpass_microstructure(self, q0, dq=None, binarize=False):
+    def bandpass_microstructure(self, q0=None, dq=None, binarize=False):
         """
         Band-limited random phase field. Generates a gaussian distribution with mean and retains only the spectral features inside the input band.
         

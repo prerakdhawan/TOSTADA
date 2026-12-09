@@ -36,7 +36,7 @@ class Optimization:
         self.Target = Target
         self.Qmax = Qmax
         self.D0 = self.Distribution.diameter
-        self.q_i = 2*jnp.pi/self.Distribution.BoxSize[0]
+        self.q_i = 0.5*2*jnp.pi/self.Distribution.BoxSize[0]   # half the first shell 2 pi / L: only q = 0 is excluded
         self.verbose = True
 
     def _log(self, msg):
@@ -219,12 +219,12 @@ class Optimization:
 
     def mask_Sq(self,Sq,q_f,q_f2=None,mode='radial'):
         """
-        Zero S outside the ROI. The ROI always contains the first shell |q| = q_i = 2 pi / L and excludes only q = 0.
-        The k-values of Sk_jax_custom are rounded to 4 decimals, so comparing with q_i itself would include or drop the
-        first shell depending on L (B8); the cut at q_i / 2 is unambiguous.
+        Zero S outside the ROI. The ROI always contains the first shell |q| = 2 pi / L and excludes only q = 0.
+        The cut sits at q_i = pi / L, halfway between them: the k-values of Sk_jax_custom are rounded to 4 decimals,
+        so a cut exactly at 2 pi / L would include or drop the first shell depending on L (B8).
         """
         qdist = jnp.hypot(Sq[0], Sq[1])
-        q_cut = 0.5*self.q_i
+        q_cut = self.q_i
         if (mode=='radial'):
             masked_S = jnp.where(jnp.logical_or((qdist >= q_f),
                                                 (qdist < q_cut)), 0, Sq[2])
@@ -294,7 +294,7 @@ class Optimization:
         Sq = dist.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=bsf)
         self.Sq = Sq # reuse for Gr
         qdist = jnp.hypot(Sq[0], Sq[1])
-        q_cut = 0.5*self.q_i                    # first shell |q| = q_i always in the ROI, only q = 0 out (B8, see mask_Sq)
+        q_cut = self.q_i                        # first shell |q| = 2 pi / L always in the ROI, only q = 0 out (B8, see mask_Sq)
         if (mode == 'radial'):                  
             keep = jnp.logical_and(qdist < q_f, qdist >= q_cut)
         elif (mode == 'rect'):                                   
