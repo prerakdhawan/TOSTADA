@@ -1190,6 +1190,31 @@ class PointDistribution:
             print ('Volume fraction of generated phase = {v} with resolution = {r}'.format(v=Phase.volumefraction,r=Phase.resolution))
         return Phase
 
+    def _voronoi_centroids(self, pts):
+        """ 
+        Area-weighted centroid of each point's Voronoi cell under periodic
+        boundaries. pts : (N,2) inside the box. Used 
+        """
+        tmp  = PointDistribution(pts.copy(), diameter=self.diameter,BoxSize=self.BoxSize)
+        tess = tmp.tessellate(copies=1)[:, :2]
+        blocks = tess.reshape(-1, self.totalparticles, 2)
+        c = int(np.argmin(np.abs(blocks - pts).sum(axis=(1, 2))))
+        vor = Voronoi(tess) 
+        cen = pts.copy() 
+        for i in range(self.totalparticles): 
+            reg = vor.regions[vor.point_region[c*self.totalparticles + i]] 
+            if len(reg) < 3 or -1 in reg:  
+                continue 
+            q = vor.vertices[reg]
+            x,  y  = q[:, 0], q[:, 1]  
+            x2, y2 = np.roll(x, -1), np.roll(y, -1)
+            a = x*y2 - x2*y
+            A = a.sum() / 2.0 
+            if abs(A) < 1e-14:
+                continue 
+            cen[i] = [((x + x2)*a).sum() / (6*A),((y + y2)*a).sum() / (6*A)]
+        return cen
+    
     def lloyd_relaxation(self, points=None, n_iter=10,**kwargs):
         """
         Lloyd's algorithm with periodic boundaries.
@@ -1198,12 +1223,12 @@ class PointDistribution:
         if points is None:
             pts = self.positions.copy()[:,:2]  
         else:
-            pts = points.copy()
-        
+            pts = np.asarray(points, dtype=float).copy()[:, :2]
+        L = np.array(self.BoxSize[:2], dtype=float)
+        pts = (pts + L/2) % L - L/2
         for _ in range(n_iter):
-            pts_ = PointDistribution(pts,diameter=self.diameter,BoxSize=self.BoxSize)
-            mor = pts_.compute_morphology(**kwargs)
-            pts = mor.positions
+            pts = self._voronoi_centroids(pts)
+            pts = (pts + L/2) % L - L/2
         return pts
 
     def relax_points(self,points=None,n_iter=10):
@@ -1212,7 +1237,7 @@ class PointDistribution:
         """
         pts = self.lloyd_relaxation(points,n_iter)
         print ('Relaxed point distribution by {n} iterations'.format(n=n_iter))
-        self.positions = pts
+        self.positions = np.hstack([pts, np.zeros((pts.shape[0], 1))])
         return None
 
     def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None, output=True):
