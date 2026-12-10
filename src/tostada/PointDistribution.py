@@ -18,12 +18,12 @@ try:
     import cupy as cp
     from cupyx.scipy.ndimage import binary_erosion
     cp.asarray([0])
-    print ('GPU detected. Using CUDA.')
+    GPU_ENABLED = True
     def asnumpy(x):
         return cp.asnumpy(x)
     
 except Exception as e:
-    print (f"GPU not available : {e}")
+    GPU_ENABLED = False
     import numpy as cp
     from scipy.ndimage import binary_erosion
     def asnumpy(x):
