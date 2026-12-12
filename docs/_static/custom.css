@@ -31,9 +31,14 @@ dl.py.function > dt .sig-prename {
     color: inherit;
 }
 
-/* distance btw. argument */
+/* distance btw. arguments */
 .rst-content dl.field-list > dd > ul > li {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
+}
+
+/* spacing for list items */
+.rst-content ul li {
+    margin-bottom: 12px;
 }
 
 .rst-content code.literal,
@@ -55,10 +60,11 @@ dl.py.function > dt .sig-prename {
     display: none;
 }
 */
+
+/* max width for nav content */
 .wy-nav-content {
     max-width: 1200px; 
 }
-
 
 /* Parameter-signature: sets to normal style and inherits color */
 dt.sig,

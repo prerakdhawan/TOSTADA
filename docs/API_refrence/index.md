@@ -54,6 +54,8 @@ The core classes for studying these distributions are:
     .. automethod:: Pointprocess.reciprocal_space_optimization
 
     .. automethod:: Pointprocess.RandomSequentialAdsorption
+
+    .. automethod:: Pointprocess.metropolis
 ``` 
 
 
@@ -74,8 +76,6 @@ The core classes for studying these distributions are:
 
     .. automethod:: Phaseprocess.GRF_microstructure
 
-    .. automethod:: Phaseprocess.spinodal_decomposed_microstructure
-
     .. automethod:: Phaseprocess.microstructure_from_pointdistribution
 
     .. automethod:: Phaseprocess.phasefield_microstructure
@@ -83,6 +83,10 @@ The core classes for studying these distributions are:
     .. automethod:: Phaseprocess.bandpass_microstructure
 
     .. automethod:: Phaseprocess.mode_expansion_microstructure
+
+    .. automethod:: Phaseprocess.boolean_discs
+
+    .. automethod:: Phaseprocess.boolean_spheres
 ``` 
 
 ### Gaussian random fields
@@ -91,6 +95,32 @@ The core classes for studying these distributions are:
 .. currentmodule:: tostada.GaussianRandomFunction
 
 .. autofunction:: generate_grf
+```
+
+### Monte Carlo
+
+```{eval-rst}
+.. currentmodule:: tostada.monte_carlo
+
+.. autoclass:: MonteCarlo
+```
+
+```{eval-rst}
+    .. currentmodule:: tostada.monte_carlo
+
+    .. automethod:: MonteCarlo.run
+
+    .. automethod:: MonteCarlo.sweep
+
+    .. automethod:: MonteCarlo.total_energy
+
+    .. automethod:: MonteCarlo.energy_drift
+
+    .. automethod:: MonteCarlo.to_distribution
+
+    .. autofunction:: minimum_image
+
+    .. autofunction:: wrap_coordinates
 ```
 
 ## Analysing distributions
@@ -143,7 +173,7 @@ The core classes for studying these distributions are:
 
     .. automethod:: PointDistribution.Phaseobject
     .. automethod:: PointDistribution.Phaseobject_voronoi
-    .. automethod:: PointDistribution.Phaseobject_trivalent
+    .. automethod:: PointDistribution.Phaseobject_delaunay
     .. automethod:: PointDistribution.Phaseobject_CVT
 ``` 
 
@@ -186,7 +216,13 @@ The core classes for studying these distributions are:
 
     .. automethod:: PhaseDistribution.get_morphological_parameters
 
+    .. automethod:: PhaseDistribution.get_morphological_parameters_continuous
+
     .. automethod:: PhaseDistribution.SphericalContactDistribution
+
+    .. automethod:: PhaseDistribution.chord_length
+
+    .. automethod:: PhaseDistribution.lineal_path
 
     .. automethod:: PhaseDistribution.Percolation
 
@@ -223,8 +259,6 @@ The core classes for studying these distributions are:
     .. automethod:: PhaseDistribution.load
 
     .. automethod:: PhaseDistribution.save
-
-    .. automethod:: PhaseDistribution.get_resolution
 ```
 
 ### Statistics
@@ -253,6 +287,18 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. autofunction:: percolation
 ```
 
+#### Integral-geometric measures
+
+```{eval-rst}
+    .. currentmodule:: tostada.Statistics
+
+    .. autofunction:: interface_measure
+
+    .. autofunction:: euler_characteristic
+
+    .. autofunction:: euler_density
+```
+
 #### Analytical models and potentials
 
 ```{eval-rst}
@@ -269,6 +315,18 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. autofunction:: yukawa_potential_hard
 
     .. autofunction:: harmonic_potential
+
+    .. autofunction:: inverse_power_potential
+
+    .. autofunction:: wca_potential
+
+    .. autofunction:: hertzian_potential
+
+    .. autofunction:: lennard_jones_potential
+
+    .. autofunction:: square_well_potential
+
+    .. autofunction:: tabulated_potential
 ```
 
 ### Morphology analysis
@@ -347,6 +405,12 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Optimization_phase.optimize
 
     .. automethod:: Optimization_phase.tanh_binarize
+
+    .. automethod:: Optimization_phase.w_stealthy
+
+    .. automethod:: Optimization_phase.w_band
+
+    .. automethod:: Optimization_phase.w_soft
 ```
 
 ## Physics solvers

@@ -11,6 +11,8 @@ from scipy.signal import find_peaks, medfilt
 from scipy.ndimage import label
 import warnings
 
+from tostada import PointDistribution
+
 def angular_average(data,dkx):
     """
     1D-Angular average of any object in real or reciprocal space. Can be used for Phase-, Point- and Texture distribution. 
@@ -449,7 +451,6 @@ def euler_density(mask, resolution=1.0, periodic=False):
 
     Parameters
     ----------
-    
     mask : ndarray
         Image of 0s and 1s. 
     
@@ -486,7 +487,6 @@ def euler_characteristic(mask, periodic=False):
 
     Parameters
     ----------
-
     mask : ndarray
         Image of 0s and 1s. 
     
@@ -495,9 +495,8 @@ def euler_characteristic(mask, periodic=False):
 
     Returns
     -------
-    euler_characteristic : float
+    euler_characteristic : int
         Euler characteristic of the mask.
-    
     """
     m = np.asarray(mask, dtype=bool)
     if m.ndim == 2:
@@ -523,7 +522,38 @@ def euler_characteristic(mask, periodic=False):
 
 def interface_measure(img, level, resolution=1.0, periodic=False):
     r"""
-    Total interface: length in 2D (marching squares), area in 3D (marching cubes). Also returns ``int kappa ds`` in 2D (NaN in 3D).
+    Measures the interface along the iso-contour ``img == level``.
+
+    Returns its length in 2D (marching squares) or its area in 3D (marching cubes). In 2D, the integrated curvature is returned as well.
+
+    In 2D marching squares interpolates the interface linearly between pixel centers. The length is the sum of the segments :math:`L = \sum_k \Delta s_k`.
+    The curvature of the interface is defined as :math:`\kappa = \frac{d\theta}{ds}`, where :math:`\theta` is the tangent angle and :math:`s` is the arc length.
+
+    Parameters
+    ----------
+    img : ~numpy.ndarray
+        2D or 3D grayscale or binary image.
+
+    level : float
+        Gray value of the interface, e.g. 0.5 for a binary image.
+
+    resolution : float, default: ``1.0``
+        Physical size of one pixel/voxel.
+
+    periodic : bool, default: False
+        Whether the image is periodic. Only used in 2D.
+
+    Returns
+    -------
+    L : float
+        Interface length (2D) or area (3D) in units of ``resolution`` (2D) or ``resolution**2`` (3D).
+        In 2D, the image border does not count as interface.
+
+    Ik : float
+        Integral of :math:`\kappa` over all interface lines, :math:`\oint \kappa \, ds = \oint \mathrm{d}\theta \approx \sum_k \Delta \theta_k`.
+        By the Gauss-Bonnet theorem this equals :math:`2\pi\chi`, where :math:`\chi` is the Euler characteristic of the phase ``img > level``.
+        It is thus independent of :func:`~tostada.Statistics.euler_characteristic`, which counts pixels. Convex boundaries count positive.
+        If ``periodic``=``False``, the contours are closed along the image border. NaN in 3D.
     """
     img = np.asarray(img, dtype=float)
     if img.ndim == 3:
@@ -930,34 +960,42 @@ class Morphology:
     smax : int
         Maximum order until which the structure metrics are to be evaluated. For example, ``smax=6`` captures ``q0, q1, ..., q6``. Will be stored as ``self.smax``.
 
-    morphology_type : str
+    morphology_type : str, default: 'discrete'
         Type of morphology present in the distribution. Object/pore-like or bincontinuous percolating like. Options are:
-        'discrete' : discrete objects/pores. 
-        'bicont' : bicontinuous spinodal/labyrinth like morphologies. 
-        Default : 'discrete'
+        ``'discrete'`` : discrete objects/pores. 
+        ``'bicont'`` : bicontinuous spinodal/labyrinth like morphologies. 
     
-    kwargs : dict, optional
-        Keyword arguments to be passed to :meth:`PhaseDistribution.get_morphological_parameters <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters>` 
-        or :meth:`PointDistribution.get_morphological_parameters <tostada.PointDistribution.PointDistribution.get_morphological_parameters>` of the distribution object, see the respective method documentation for valid arguments.
+    **kwargs : dict, optional
+        Keyword arguments passed to ``get_morphological_parameters`` of the distribution object - depend on the type of distribution and the morphology type specified.
+
+        - If ``morphology_type`` is ``'discrete'``, keyword arguments are passed to :meth:`PhaseDistribution.get_morphological_parameters <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters>` or :meth:`PointDistribution.get_morphological_parameters <tostada.PointDistribution.PointDistribution.get_morphological_parameters>` depending on the type of distribution.
+
+        - If ``morphology_type`` is ``'bicont'``, they're passed to :meth:`PhaseDistribution.get_morphological_parameters_continuous <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters_continuous>`. If the distribution is a :class:`PointDistribution`, an error will be raised, since the minkowski functionals are only defined for sets with a volume - so for a two-phase media.
+
+        see the respective method documentation for valid arguments. NOTE: If morphology_type is ``'bicont'``, only the attribute ``self.minkowski`` (see the section below) will be set, while all the other attributes will be None. If morphology_type is ``'discrete'``, only ``self.minkowski`` will be None.
 
     Attributes
     ----------
-    positions : numpy.ndarray
+    self.minkowski : dict
+        Dictionary containing global morphological descriptors of a continous or bicontinuous two-phase medium, 
+        computed from the Minkowski functionals of the phase ``I > level`` (``I <= level`` for ``phase_ind=0``) plus non-additive descriptors. The dictionary contains entries for the volume fraction, specific interface, Euler characteristic, and other morphological descriptors. They are computed using :meth:`PhaseDistribution.get_morphological_parameters_continuous <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters_continuous>`, see its documentation for all possible entries in the dictionary and valid keyword arguments for when constructing a Morphology object.
+        
+    positions : ~numpy.ndarray
         Array of shape ``(M, 2)``, where M is the number of valid cells/polygons (polygons with non-zero area), containing the centroids of the detected cells (pores/voroni-polygons).
 
-    polygons : list of numpy.ndarray
+    polygons : list of ~numpy.ndarray
         List of ``N`` (also non valid included) polygons approximating the detected objects/voids. Each entry contains a polygon as an array of shape ``(n, 1, 2)``, where n is the number of vertices of the polygon.
 
-    psi : numpy.ndarray
+    psi : ~numpy.ndarray
         Array of shape ``(N, smax+1)`` containing Minkowski structure metrics up till the order ``self.smax`` for each polygon. 
         The s-th order Minkowski structure metric for one polygon is given by :math:`\psi_s = \sum_{i} L_i e^{\mathrm{i} s \vartheta_i}`, where :math:`L_i` is the length of edge :math:`i`, 
         and :math:`\vartheta_i` is the angle its corresponding normal makes with the horizontal axis ``x``.
         ``psi[:,0]`` contains the perimeter :math:`|\psi_0|` of each polygon and ``psi[:,s>0]`` will return :math:`\frac{|\psi_s|}{|\psi_0|}` for the order ``s``.
 
-    orientations : numpy.ndarray
+    orientations : ~numpy.ndarray
         Array of shape ``(N, smax+1)`` containing the orientations :math:`\frac{\arg(\psi_s)}{s}` of the detected objects/voids for each order up till ``smax``.
 
-    coordination_numbers : numpy.ndarray
+    coordination_numbers : ~numpy.ndarray
         Array of shape ``N`` containing the number of vertices (:math:`\approx` number of neighbors) for each polygon.
 
     properties : list
@@ -977,6 +1015,8 @@ class Morphology:
         if self.morphology_type == 'discrete':
             self.positions, self.polygons,self.psi, self.orientations, self.coordination_numbers, self.properties = self.morphology(**kwargs)
         else:
+            if isinstance(self.distribution, PointDistribution):
+                raise ValueError("Continuous morphology is not defined for PointDistribution.")
             self.minkowski = distribution.get_morphological_parameters_continuous(**kwargs)
     def morphology(self,**kwargs):
         polygons,positions,regionprops = self.distribution.get_morphological_parameters(**kwargs)
@@ -1032,20 +1072,37 @@ class Morphology:
                 "objects to assign a centre, an orientation or a coordination "
                 "number to. Use .minkowski instead.".format(n=name))
             
-    def structure_metrics(self,polygons,complex=False):
-        """
-        Evaluates the normalized Minkowski Structure Metrics for each object/void in the PhaseDistribution. 
-        Each structure metric ``q0,q1,...,qs`` qualitatively captures the s-fold symmetry.
+    def structure_metrics(self, polygons, complex=False):
+        r"""
+        Evaluates the normalized Minkowski structure metrics of each polygon (object or void) in the PhaseDistribution.
+        The metric :math:`\psi_s` captures the :math:`s`-fold symmetry of a polygon:
+
+        .. math::
+
+            \psi_s = \frac{1}{L} \sum_k l_k \, e^{i s \theta_k}, \qquad L = \sum_k l_k,
+
+        where :math:`l_k` is the length of edge :math:`k` and :math:`\theta_k` the angle of its normal.
 
         Parameters
         ----------
-        polygons : list of numpy.ndarray
-            List of ``N`` polygons, each of shape ``(n, 2)`` containing the coordinates of the polygon vertices.
+        polygons : list of ~numpy.ndarray
+            List of ``N`` polygons, each of shape ``(n, 2)`` containing the vertex coordinates.
+
+        complex : bool, default: ``False``
+            If True, returns the complex :math:`\psi_s` (keeps the orientation phase). If False, returns the magnitudes :math:`|\psi_s|`.
 
         Returns
         -------
-        psi : numpy.ndarray 
-            Array of shape ``(N, smax+1)`` containing Minkowski structure metrics up till the order ``self.smax`` for each M polygons. psi[:,0] contains perimeter of each polygon.
+        psi : ~numpy.ndarray
+            Array of shape ``(N, smax+1)``. Column 0 holds the perimeter :math:`L`, column :math:`s \geq 1` the metric :math:`\psi_s`
+            (complex if ``complex=True``).
+
+        thetas : ~numpy.ndarray
+            Array of shape ``(N, smax+1)`` with the orientation :math:`\arg(\psi_s)/s` of the :math:`s`-fold symmetry axis, i.e. the rotation of the
+            polygon relative to the x-axis, in radians. Defined modulo :math:`2\pi/s`; meaningless if :math:`|\psi_s| \approx 0` and for column 0.
+
+        n_coordination : ~numpy.ndarray of int
+            Array of shape ``(N,)`` with the number of vertices of each polygon.
         """
         self._require_discrete('structure_metrics')
         s = np.arange(self.smax+1)
@@ -1141,7 +1198,7 @@ class Morphology:
         return prop_array
 
     def get_morphology_stats(self, ax=None, skipind=1, orientations=False, plot_results=True, coherence=False, **kwargs):
-        """
+        r"""
         Morphological statistics of the detected shapes. Takes mean and standard deviation of each Minkowski structure metrics and plots a bar chart for summary.
         The mean and standard deviation are later accesible as ``self.mean_stats`` and ``self.std_stats``, respectively.
 
@@ -1160,16 +1217,16 @@ class Morphology:
             If True, plots the morphological statistics. Default is True.
 
         coherence : bool
-                    If True, uses complex psi to compute statistics for coherency. If False, uses abs(psi) and computes simple cell statistics. Default : False
+            Controls how the metrics are averaged over the cells. If ``False``, mean and standard deviation of the magnitudes :math:`|\psi_s|` (local, cell-wise order) are computed. If ``True``, the complex :math:`\psi_s` are averaged before taking the magnitude, :math:`|\langle \psi_s \rangle|`. Cells with different orientations cancel, so the value measures global orientational coherence. No error bars are plotted.
 
-        kwargs : dict, optional
+        **kwargs : dict, optional
             Additional keyword arguments passed to :meth:`~matplotlib.axes.Axes.bar`.
 
         Returns
         -------
-        matplotlib.axes.Axes or tuple
-            Matplotlib axes containing the detected polygons. Can be used to combine several plots.
-            If ``plot_results`` is False, returns a tuple containing the mean and standard deviation of the morphological statistics.
+        matplotlib.axes.Axes or tuple of numpy.ndarray
+            The axes containing the bar chart. If ``plot_results`` is False, the tuple ``(mean_stats, std_stats)``.
+            Index 0 holds the interfacial length, index :math:`s \geq 1` the metric :math:`\psi_s`.
         """
         self._require_discrete('get_morphology_stats') 
         if (coherence==True):

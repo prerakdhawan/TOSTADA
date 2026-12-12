@@ -333,8 +333,7 @@ class PointDistribution:
         Examples
         --------
         >>> fwhm, H = points.Hyperuniformity_data()
-        >>> fwhm, H, A, alpha = points.Hyperuniformity_data(hud_class=True,
-        ...                                                 fit_param=True)
+        >>> fwhm, H, A, alpha = points.Hyperuniformity_data(hud_class=True, fit_param=True)
         """
         #if not hasattr(self, 'Sq_averaged'):
         q_ind_max = kwargs.get('q_ind_max',None)
@@ -1399,7 +1398,7 @@ class PointDistribution:
 
     def lloyd_relaxation(self, points=None, n_iter=10,**kwargs):
         r"""
-        Lloyd's algorithm with periodic boundaries.
+        Lloyd's algorithm with periodic boundaries. Only works for 2D point distributions.
         Keeps number of points FIXED.
 
         Parameters
@@ -1455,21 +1454,31 @@ class PointDistribution:
 
     def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None, output=True):
         """
-        Creates a phase distribution from a Centroidal Voronoi Tessellation: the points are relaxed with Lloyd's algorithm and the resulting Voronoi network is dilated.
-        Equivalent to ``Phaseobject_voronoi`` on a Lloyd-relaxed point set.
+        Creates a 2D phase distribution from a Centroidal Voronoi Tessellation (CVT): the points are relaxed with Lloyd's algorithm via :meth:`~tostada.PointDistribution.PointDistribution.lloyd_relaxation`
+        and the edges of the resulting Voronoi network are drawn as walls (pixel value 1).
+        Equivalent to :meth:`Phaseobject_voronoi` on a Lloyd-relaxed point set. ``self.positions`` is not modified.
 
         Parameters
         ----------
         resolution : float
-            Resolution of each pixel in microns.
-        rad : int, optional
-            Side of the dilation footprint (controls wall thickness).
-        n_lloyd : int, optional
+            Target size of one pixel in microns. It is adjusted slightly to fit the box.
+
+        rad : int, default: 1
+            Wall thickness in pixels (approximately).
+
+        n_lloyd : int, default: 10
             Number of Lloyd relaxation iterations.
+
         boundary_mask : int, optional
-            Masking of boundary region.
+            Width in pixels of a border along the image edges that is set to 1.
+
         output : bool, default: True
-            Whether to print the volume fraction of the generated phase distribution and its resolution.
+            Whether to print the volume fraction and resolution of the generated phase distribution.
+
+        Returns
+        -------
+        PhaseDistribution : :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Binary image of the Voronoi network.
         """
         relaxed = PointDistribution(self.lloyd_relaxation(n_iter=n_lloyd),
                                     diameter=self.diameter, BoxSize=self.BoxSize)
