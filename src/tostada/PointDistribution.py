@@ -367,8 +367,8 @@ class PointDistribution:
         polygons = []
         for i in range(len(contours)):
             poly = contours[i]
-            mask = np.bool(np.prod(isin_box(poly),axis=1))
-            if (np.bool(np.prod(mask))):
+            mask = np.bool_(np.prod(isin_box(poly),axis=1))
+            if (np.bool_(np.prod(mask))):
                 poly = measure.approximate_polygon(poly,tolerance=tol)[:,None]*resolution
                 polygons.append(poly)
         filtered = self.filter_polygons(polygons) if method=='voronoi' else polygons

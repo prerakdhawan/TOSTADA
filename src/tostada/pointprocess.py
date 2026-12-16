@@ -481,7 +481,7 @@ class Pointprocess:
             pos = pos + np.array(self.BoxSize)/2
             pos = np.int32(pos/substrate.resolution)
             is_forbidden_roi = np.prod(np.isin(pos[:2],np.array(np.where(substrate.image==0))))           
-            return np.bool(is_forbidden_roi)
+            return np.bool_(is_forbidden_roi)
         #SUPPORT FUNCTIONS
         def printProgressBar (iteration, total, prefix = '', suffix = '', decimals = 1, length = 100, fill = '█'):
             """
