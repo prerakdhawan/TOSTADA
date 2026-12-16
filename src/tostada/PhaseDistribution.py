@@ -209,8 +209,8 @@ class PhaseDistribution:
         tol = kwargs.get('tolerance',1)
         polygons = []
         label_img = np.zeros(coords_max-coords_min,dtype=np.int32)
-        x0 = self.Lx - pad if is_periodic else 0
-        y0 = self.Ly - pad if is_periodic else 0
+        x0 = (self.BoxSize[0] - pad_int) if is_periodic else 0
+        y0 = (self.BoxSize[1] - pad_int) if is_periodic else 0
         for i in range(len(contours)):
             poly = contours[i]
             mask = np.all(isin_box(poly), axis=1)
