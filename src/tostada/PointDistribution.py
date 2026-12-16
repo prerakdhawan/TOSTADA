@@ -361,6 +361,8 @@ class PointDistribution:
         coords_min = np.array([ int(1*self.BoxSize[0]/resolution) - pad_int , int(1*self.BoxSize[1]/resolution)  - pad_int ])
         level = kwargs.get('level',0.05)
         contours = measure.find_contours(phase.tessellate(),level)
+        if method=='voronoi': 
+            contours = [c[:, ::-1] for c in contours]
         tol = kwargs.get('tolerance',1)
         polygons = []
         for i in range(len(contours)):
@@ -369,7 +371,7 @@ class PointDistribution:
             if (np.bool(np.prod(mask))):
                 poly = measure.approximate_polygon(poly,tolerance=tol)[:,None]*resolution
                 polygons.append(poly)
-        filtered = self.filter_polygons(polygons)
+        filtered = self.filter_polygons(polygons) if method=='voronoi' else polygons
         label_img = np.zeros(coords_max-coords_min, dtype=np.int32)
         for i, poly in enumerate(filtered, start=1):
             poly = np.asarray(poly).squeeze()
