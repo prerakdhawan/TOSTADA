@@ -348,7 +348,7 @@ class PointDistribution:
     def get_morphological_parameters(self,**kwargs):
         pad = kwargs.get('pad',1)
         method = kwargs.get('method','voronoi')
-        resolution = kwargs.get('resolution',0.01)
+        resolution = kwargs.get('resolution', float(self.dmean)/20)
         if (method=='voronoi'):
             phase = self.Phaseobject_voronoi(resolution,rad=kwargs.get('rad',2),output=False)
         elif (method=='delaunay'):
