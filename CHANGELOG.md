@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.0 - 2026-12-16
+
+### Added
+- Demonstration notebook for phase distribution optimization module.
+- RealSpaceCorrelations in PhaseDistribution. Identical to its PointDistribution counterpart.
+
+### Changed
+- optimize() in optimization_phase takes 4 args while rest go in _DEFAULTS. Generalized weights and targets.
+- Stealthy and target S(q) patterns were unconstrained at lowest axis modes $q=2\pi/L$.
+- Pointed project URLs and docs to GitHub.
+- Replaced `np.bool` with `np.bool_` (numpy 1.24 - 1.26 compatibility)
+- Capped adaptive MC step at half the box length.
+- Scaled default morphology resolution with mean spacing.
+- Plotting autocorrelation function uses RealSpaceCorrelation regardless of the distributions.
+
+### Fixed
+
+- Lloyd algorithm : uses centroids from exact Voronoi cells with periodic boundaries. Rasterised route mis-assigned cells to ~1/3 of points, leaked points out of the box and lost some. CVT fixed point now exact; 80x faster.
+- Resolved Meep_geometry lazily in physics/__init__.
+- Fixed (y,x) - (x,y) transpose in Voronoi contours.
+- Periodic field morphology no longer returns zero objects when resolution != 1.
+
 ## 0.9.0 - 2026-12-07
 
 ### Added

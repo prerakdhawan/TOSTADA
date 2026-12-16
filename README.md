@@ -39,8 +39,8 @@ Generate disordered phase or point distributions with **prescribed spatial stati
 <!-- install-standard-start -->
 Until the package is published on PyPI, install straight from GitHub
 ```bash
-pip install "git+https://gitlab.informatik.uni-halle.de/mikromd/tostada.git"
-pip install "tostada[gpu] @ git+https://gitlab.informatik.uni-halle.de/mikromd/tostada.git" # NVIDIA GPU (CUDA 12)
+pip install "git+https://github.com/prerakdhawan/TOSTADA"
+pip install "tostada[gpu] @ git+https://github.com/prerakdhawan/TOSTADA" # NVIDIA GPU (CUDA 12)
 ```
 `device_info()` should report a `CudaDevice` on a GPU installation and a `CpuDevice` otherwise. 
 
@@ -52,7 +52,7 @@ That is all you need for inverse design, spatial statistics, phase-field dynamic
 If you wish to use `tostada` for optical simulations of disordered media, tostada offers a plugin to MEEP. However, MEEP is a C++ package whose MPI build (for parallelized simulations) is currently distributed through **conda-forge, not PyPI**. If conda isn't already installed, use [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/main) for a light version. The full installation can then be done through:
 
 ```bash
-git clone https://gitlab.informatik.uni-halle.de/mikromd/tostada.git
+git clone https://github.com/prerakdhawan/TOSTADA
 
 cd tostada
 
@@ -86,7 +86,7 @@ and many more...
 
 If you do not have [Jupyterlab](https://jupyter.org/) already in your environment and wish to run the examples notebooks, install the development version 
 ```bash
-pip install "tostada[dev] @ git+https://gitlab.informatik.uni-halle.de/mikromd/tostada.git" 
+pip install "tostada[dev] @ git+https://github.com/prerakdhawan/TOSTADA" 
 ```
 If you have already downloaded a CPU/GPU build, you can simply update using 
 ```bash

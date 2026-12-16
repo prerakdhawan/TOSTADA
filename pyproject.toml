@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]                                                                       
 name = "tostada"                                                                
-version = "0.9.0"                                                               
+version = "0.10.0"                                                               
 description = "TOolkit for Spatially TAilored Disordered Arrangements"          
 readme = "README.md"                                                            
 requires-python = ">=3.10"                                                      
@@ -72,9 +72,9 @@ viz = [
 all = ["tostada[gpu,viz,dev,docs]"]  
   
 [project.urls]
-Homepage = "https://gitlab.informatik.uni-halle.de/mikromd/tostada" 
-Repository = "https://gitlab.informatik.uni-halle.de/mikromd/tostada" 
-Issues = "https://gitlab.informatik.uni-halle.de/mikromd/tostada/issues"
+Homepage = "https://github.com/prerakdhawan/TOSTADA" 
+Repository = "https://github.com/prerakdhawan/TOSTADA"
+Issues = "https://github.com/prerakdhawan/TOSTADA/issues"
 
 [tool.setuptools]                                                              
 include-package-data = true

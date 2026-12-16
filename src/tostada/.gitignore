@@ -1,6 +1,10 @@
 # Python bytecode
 __pycache__/
 *.py[cod]
-
-# Jupyter Notebook checkpoints
 .ipynb_checkpoints/
+build/
+dist/
+*.egg-info/
+.venv*/
+Phasefield_data/
+fig*_data/
