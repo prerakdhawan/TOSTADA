@@ -513,8 +513,8 @@ class Pointprocess:
 
             v(k) = \lambda \sqrt{2\pi} \left[ 4 (a_x k)^4 - 12 (a_x k)^2 + 3 \right],
 
-        where :math:`\lambda` = ``lam``. For :math:`0 \le \lambda < 1/(3\sqrt{2\pi}) \approx 0.133`, :math:`S(0) > 0` and the distribution is
-        non-hyperuniform (:math:`\alpha = 0`). At :math:`\lambda = 1/(3\sqrt{2\pi})`, :math:`S(0) = 0`, and larger values are not valid since :math:`S(0)` would be negative.
+        where :math:`\lambda` = ``lam``. Since :math:`S(k) \ge 0` is required for all :math:`k`, valid values are approximately
+        :math:`-0.129 \le \lambda \le 0.107`. In this range :math:`S(0) > 0`, i.e. the distribution is non-hyperuniform (:math:`\alpha = 0`).
         Only implemented for 2D distributions.
 
         Parameters
