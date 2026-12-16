@@ -63,9 +63,9 @@ viz = [
 all = ["tostada[gpu,viz,dev]"]  
   
 [project.urls]
-Homepage = "https://gitlab.informatik.uni-halle.de/mikromd/tostada" 
-Repository = "https://gitlab.informatik.uni-halle.de/mikromd/tostada" 
-Issues = "https://gitlab.informatik.uni-halle.de/mikromd/tostada/issues"
+Homepage = "https://github.com/prerakdhawan/TOSTADA" 
+Repository = "https://github.com/prerakdhawan/TOSTADA"
+Issues = "https://github.com/prerakdhawan/TOSTADA/issues"
 
 [tool.setuptools]                                                              
 include-package-data = true
