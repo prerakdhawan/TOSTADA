@@ -171,9 +171,9 @@ class Visualize:
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
         
-    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=10,cmap='cividis',share_scale=True,**kwargs):
+    def plot_real_space_correlation(self,ax=None,dr=None,Rmax=None,vmax=2,cmap='cividis',share_scale=True,**kwargs):
         """
-        Plots two-point statistics of the dataset. 
+        Plots real space two-point statistics of the dataset. 
         If PointDistribution, plots the two-point correlation function g_2(r). If PhaseDistribution, plots the auto-covariance ACF(r).
         """
         n = len(self.distributions)  
@@ -486,8 +486,7 @@ class Visualize:
     
     def _plot_ACF(self,ax, dr, Rmax,vmax,cmap,**kwargs):
         cbar_ax = kwargs.pop('cbar_ax',None)
-        ACF_ = self.distribution.Autocovariance(**kwargs)
-        
+        ACF_ = self.distribution.RealSpaceCorrelations(dr=dr)
         if (self.distribution.ndim==2):
             cax = ax[0].pcolormesh(self.distribution.ACF[0],self.distribution.ACF[1],self.distribution.ACF[2],vmax=vmax,cmap=cmap)
         else:
@@ -502,8 +501,7 @@ class Visualize:
         ax[0].set_ylabel('$y$ ($\\mathrm{\\mu}$m)',fontsize=15)
         ax[0].set_xlim(-Rmax,Rmax)
         ax[0].set_ylim(-Rmax,Rmax)
-        ACF_averaged = stats.angular_average(self.distribution.ACF,dr)
-        ax[1].plot(ACF_averaged[:,0],ACF_averaged[:,1])
+        ax[1].plot(self.distribution.ACF_averaged[:,0],self.distribution.ACF_averaged[:,1])
         ax[1].set_xlim(0,Rmax/np.sqrt(2))
         ax[1].set_xlabel('|r| ($\\mathrm{\\mu}$m)',fontsize=14)
         ax[1].set_ylabel('ACF $(|\\mathbf{r}|)$',fontsize=14)

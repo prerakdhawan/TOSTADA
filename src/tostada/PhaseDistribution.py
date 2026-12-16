@@ -230,6 +230,19 @@ class PhaseDistribution:
                                   int(ymin/self.resolution):int(ymax/self.resolution) ]
         return PhaseDistribution(newimage,resolution=self.resolution)
 
+    def RealSpaceCorrelations(self,**kwargs):
+        """
+        Computes the auto-correlation function. Wrapper for Autocovariance(). Identical to RealSpaceCorrelations in `PointDistribution`. 
+        """
+        dr = kwargs.get('dr',None)
+        dr = np.sqrt(2)*self.resolution if dr is None else dr
+        subtract_mean = kwargs.get('subtract_mean',True)
+        if not hasattr(self, 'ACF'):
+            C = self.Autocovariance(subtract_mean=subtract_mean)
+        ACF_averaged = stats.angular_average(self.ACF,dr)
+        self.ACF_averaged = ACF_averaged
+        return self.ACF,self.ACF_averaged
+    
     def ReciprocalSpace(self,**kwargs):
         r"""
         Computes the reciprocal space response of the given phase distribution. Similar to :meth:`ReciprocalSpace <tostada.PointDistribution.PointDistribution.ReciprocalSpace>` in :class:`~tostada.PointDistribution.PointDistribution`. 
@@ -305,8 +318,8 @@ class PhaseDistribution:
         tol = kwargs.get('tolerance',1)
         polygons = []
         label_img = np.zeros(coords_max-coords_min,dtype=np.int32)
-        x0 = self.Lx - pad if is_periodic else 0
-        y0 = self.Ly - pad if is_periodic else 0
+        x0 = (self.BoxSize[0] - pad_int) if is_periodic else 0
+        y0 = (self.BoxSize[1] - pad_int) if is_periodic else 0
         for i in range(len(contours)):
             poly = contours[i]
             mask = np.all(isin_box(poly), axis=1)

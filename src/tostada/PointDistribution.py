@@ -18,12 +18,12 @@ try:
     import cupy as cp
     from cupyx.scipy.ndimage import binary_erosion
     cp.asarray([0])
-    print ('GPU detected. Using CUDA.')
+    GPU_ENABLED = True
     def asnumpy(x):
         return cp.asnumpy(x)
     
 except Exception as e:
-    print (f"GPU not available : {e}")
+    GPU_ENABLED = False
     import numpy as cp
     from scipy.ndimage import binary_erosion
     def asnumpy(x):
@@ -459,7 +459,7 @@ class PointDistribution:
         """
         pad = kwargs.get('pad',1)
         method = kwargs.get('method','voronoi')
-        resolution = kwargs.get('resolution',0.01)
+        resolution = kwargs.get('resolution', float(self.dmean)/20)
         if (method=='voronoi'):
             phase = self.Phaseobject_voronoi(resolution,rad=kwargs.get('rad',2),output=False)
         elif (method=='delaunay'):
@@ -472,15 +472,17 @@ class PointDistribution:
         coords_min = np.array([ int(1*self.BoxSize[0]/resolution) - pad_int , int(1*self.BoxSize[1]/resolution)  - pad_int ])
         level = kwargs.get('level',0.05)
         contours = measure.find_contours(phase.tessellate(),level)
+        if method=='voronoi': 
+            contours = [c[:, ::-1] for c in contours]
         tol = kwargs.get('tolerance',1)
         polygons = []
         for i in range(len(contours)):
             poly = contours[i]
-            mask = np.bool(np.prod(isin_box(poly),axis=1))
-            if (np.bool(np.prod(mask))):
+            mask = np.bool_(np.prod(isin_box(poly),axis=1))
+            if (np.bool_(np.prod(mask))):
                 poly = measure.approximate_polygon(poly,tolerance=tol)[:,None]*resolution
                 polygons.append(poly)
-        filtered = self.filter_polygons(polygons)
+        filtered = self.filter_polygons(polygons) if method=='voronoi' else polygons
         label_img = np.zeros(coords_max-coords_min, dtype=np.int32)
         for i, poly in enumerate(filtered, start=1):
             poly = np.asarray(poly).squeeze()
@@ -1396,6 +1398,31 @@ class PointDistribution:
             print ('Volume fraction of generated phase = {v} with resolution = {r}'.format(v=Phase.volumefraction,r=Phase.resolution))
         return Phase
 
+    def _voronoi_centroids(self, pts):
+        """ 
+        Area-weighted centroid of each point's Voronoi cell under periodic
+        boundaries. pts : (N,2) inside the box. Used 
+        """
+        tmp  = PointDistribution(pts.copy(), diameter=self.diameter,BoxSize=self.BoxSize)
+        tess = tmp.tessellate(copies=1)[:, :2]
+        blocks = tess.reshape(-1, self.totalparticles, 2)
+        c = int(np.argmin(np.abs(blocks - pts).sum(axis=(1, 2))))
+        vor = Voronoi(tess) 
+        cen = pts.copy() 
+        for i in range(self.totalparticles): 
+            reg = vor.regions[vor.point_region[c*self.totalparticles + i]] 
+            if len(reg) < 3 or -1 in reg:  
+                continue 
+            q = vor.vertices[reg]
+            x,  y  = q[:, 0], q[:, 1]  
+            x2, y2 = np.roll(x, -1), np.roll(y, -1)
+            a = x*y2 - x2*y
+            A = a.sum() / 2.0 
+            if abs(A) < 1e-14:
+                continue 
+            cen[i] = [((x + x2)*a).sum() / (6*A),((y + y2)*a).sum() / (6*A)]
+        return cen
+    
     def lloyd_relaxation(self, points=None, n_iter=10,**kwargs):
         r"""
         Lloyd's algorithm with periodic boundaries. Only works for 2D point distributions.
@@ -1421,12 +1448,12 @@ class PointDistribution:
         if points is None:
             pts = self.positions.copy()[:,:2]  
         else:
-            pts = points.copy()
-        
+            pts = np.asarray(points, dtype=float).copy()[:, :2]
+        L = np.array(self.BoxSize[:2], dtype=float)
+        pts = (pts + L/2) % L - L/2
         for _ in range(n_iter):
-            pts_ = PointDistribution(pts,diameter=self.diameter,BoxSize=self.BoxSize)
-            mor = pts_.compute_morphology(**kwargs)
-            pts = mor.positions
+            pts = self._voronoi_centroids(pts)
+            pts = (pts + L/2) % L - L/2
         return pts
 
     def relax_points(self,points=None,n_iter=10):
@@ -1448,8 +1475,7 @@ class PointDistribution:
         """
         pts = self.lloyd_relaxation(points,n_iter)
         print ('Relaxed point distribution by {n} iterations'.format(n=n_iter))
-        #TODO: points == None, self.positions will be converted to 2D - prply not wanted?
-        self.positions = pts
+        self.positions = np.hstack([pts, np.zeros((pts.shape[0], 1))])
         return None
 
     def Phaseobject_CVT(self, resolution, rad=1, n_lloyd=10, boundary_mask=None, output=True):

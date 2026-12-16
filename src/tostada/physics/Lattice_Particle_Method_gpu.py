@@ -24,12 +24,12 @@ if USE_GPU:
     try:
         import cupy as cp
         from cupyx.scipy.ndimage import gaussian_filter
-        #print("GPU detected. Using CUDA")
+        GPU_ENABLED = True
         import warnings; warnings.warn("GPU detected. Using CUDA", stacklevel=2)
         def asnumpy(x):
             return cp.asnumpy(x)
     except Exception as e:
-        print(f"GPU not available: {e}")
+        GPU_ENABLED = False
         import numpy as cp
         from scipy.ndimage import gaussian_filter
         def asnumpy(x):
