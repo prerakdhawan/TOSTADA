@@ -179,13 +179,12 @@ class Phaseprocess:
         return phase
 
     def phasefield_microstructure(self, model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic'], 
-                                r = -0.5, q0=1, D = None, dt = None, num_iter = None, 
-                                frame_iter = None, seed=None, initial_state = None,
-                                additional_func = None, additional_mufunc = None, compute_hyperuniformity = True,
+                                threshold=None, D = None, num_iter = None, dt = None, 
+                                frame_iter = None, seed=None, initial_state = None,scheme='semi_implicit',
+                                additional_func = None, additional_mufunc = None, compute_hyperuniformity = False,
                                 *args, **kwargs):
         """
         Generate a PhaseDistribution object through a phase-field method simulation in `tostada.physics.phase_field_dynamics`. 
-        TODO : Not tested. Use `tostada.physics.phase_field_dynamics` if gives an error.
 
         Parameters
         ----------
@@ -194,6 +193,9 @@ class Phaseprocess:
             The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms 
             can be added so long as the gradients w.r.t phase distribution (or the Chemical Potential) are analytic.
             Current available options are `cahn_hilliard`,`swift_hohenberg`,`ks_damped`,`pfc_hex`,`pfc_bcc`,`pfc_fcc`,`pfc_square`,`pfc_cubic`
+        
+        threshold : float
+            threshold value for binarizing the phase field. If None, uses the volumefraction defined in the definition of phaseprocess. Default : None.
 
         D : float, optional
             Mobility or diffusion coefficient. Default: 1.0. A larger value implies faster simulation. For convergence, reduce dt appropriately.
@@ -214,6 +216,9 @@ class Phaseprocess:
         initial_state : ndarray, optional
             Initialized state. If None, creates a random one with self.seed 
 
+        scheme : str
+            Method for solving the PDE. Options : `euler` and `semi_implicit` (spectral; much faster). Default : `euler`.
+
         dt : float
             Time step for each time iteration. Keep this small for stability. 
             NOTE: Different chemical potentials require different dt as the stiffness of the PDE is different for each case.
@@ -225,11 +230,15 @@ class Phaseprocess:
             Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through args and kwargs. Default : None 
         """
         N = int(self.BoxSize[0]/self.resolution)
-        phase_field = PhaseField(N = N, p = 1 - 2*self.volumefraction, D = D, num_iter = num_iter, dt=dt, frame_iter = frame_iter, is_3D = self.is_3D, resolution = self.resolution, seed=seed, initial_state = initial_state)
+        frame_iter = num_iter / 10 if frame_iter is None else frame_iter
+        threshold = self.volumefraction if threshold is None else threshold
+        phase_field = PhaseField(model=model,N = N, p = 1 - 2*self.volumefraction, D = D, num_iter = num_iter, dt=dt, 
+                                 scheme=scheme,frame_iter = frame_iter, is_3D = self.is_3D, resolution = self.resolution, seed=seed, initial_state = initial_state)
         phase_field.solve(additional_mufunc=additional_mufunc, additional_func=additional_func,
                         compute_hyperuniformity=compute_hyperuniformity,target_dmean = self.characteristic_length, *args,**kwargs)
-        return phase_field.final_state
-
+        phase = PhaseDistribution(np.where(phase_field.final_state.image>threshold,1,0),phase_field.final_state.resolution)
+        return phase
+    
     def poisson(self):
         """
         Generate a two-phase poisson media in 2D/3D for the given volumefraction.
