@@ -386,7 +386,7 @@ class PhaseDistribution:
             [X,Y,Z] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[1]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[0]),np.linspace(-self.Lz/2,self.Lz/2,self.BoxSize[2]))
             data = np.asarray([X,Y,Z])
         else:
-            [X,Y] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[0]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[1]))
+            [X,Y] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[1]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[0]))
             data = np.asarray([X,Y])
         ACFdata = np.concatenate((data, autocov[None,:,:]), axis=0)
         self.ACF = ACFdata
