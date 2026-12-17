@@ -432,8 +432,6 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 
     .. automethod:: PhaseField.mu_Swift_Hohenberg
 
-    .. automethod:: PhaseField.mu_PFC_square
-
     .. automethod:: PhaseField.mu_PFC_square_spectral
 
     .. automethod:: PhaseField.mu_PFC_fcc
@@ -706,6 +704,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Visualize.plot_fields
 ```
 
+<!--
 ### ColourSystem
 
 ```{eval-rst}
@@ -759,6 +758,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 
     .. automethod:: Spectrum.Angular_spectrum
 ```
+-->
 
 ### File input and output
 
