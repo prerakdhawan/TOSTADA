@@ -237,9 +237,9 @@ class Phaseprocess:
         return phase
 
     def phasefield_microstructure(self, model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic'], 
-                                r = -0.5, q0=1, D = None, dt = None, num_iter = None, 
-                                frame_iter = None, seed=None, initial_state = None,
-                                additional_func = None, additional_mufunc = None, compute_hyperuniformity = True,
+                                threshold=None, D = None, num_iter = None, dt = None, 
+                                frame_iter = None, seed=None, initial_state = None,scheme='semi_implicit',
+                                additional_func = None, additional_mufunc = None, compute_hyperuniformity = False,
                                 *args, **kwargs):
         """
         Generate a PhaseDistribution object through a phase-field method simulation in :class:`tostada.physics.phase_field_dynamics <tostada.physics.phase_field_dynamics.PhaseField>`. 
@@ -247,47 +247,72 @@ class Phaseprocess:
 
         Parameters
         ----------
-
         model : str
-            The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms 
-            can be added so long as the gradients w.r.t phase distribution (or the Chemical Potential) are analytic.
-            Current available options are `cahn_hilliard`,`swift_hohenberg`,`ks_damped`,`pfc_hex`,`pfc_bcc`,`pfc_fcc`,`pfc_square`,`pfc_cubic`
+            The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms
+            can be added so long as the gradients w.r.t. phase distribution (or the Chemical Potential) are analytic.
+            Current available options are:
+
+            - ``'cahn_hilliard'``
+
+            - ``'swift_hohenberg'``
+
+            - ``'ks_damped'``
+
+            - ``'pfc_hex'``
+
+            - ``'pfc_bcc'``
+
+            - ``'pfc_fcc'``
+
+            - ``'pfc_square'``
+
+            - ``'pfc_cubic'``
+
+        threshold : float, optional
+            Threshold value for binarizing the phase field. If ``None``, uses the ``volumefraction`` defined in the definition of :class:`~tostada.phaseprocess.Phaseprocess`. Default: ``None``.
 
         D : float, optional
-            Mobility or diffusion coefficient. Default: 1.0. A larger value implies faster simulation. For convergence, reduce dt appropriately.
+            Mobility or diffusion coefficient. Default: ``1.0``. A larger value implies faster simulation. For convergence, reduce ``dt`` appropriately.
 
-        num_iter : int, optional 
-            Number of time-stepping iterations. Default: 5000.
-        
-        dt : float, optional 
-            Time step size. Default: 0.001.
-        
-        frame_iter : int, optional 
-            Interval for saving, evaluating spectral density and plotting frames Default: 50. 
+        num_iter : int, optional
+            Number of time-stepping iterations. Default: ``5000``.
+
+        dt : float, optional
+            Time step size for each time iteration. Keep this small for stability. Note that different chemical potentials require different ``dt`` as the stiffness of the PDE is different for each case. Default: ``0.001``.    
+
+        frame_iter : int, optional
+            Interval for saving, evaluating spectral density and plotting frames. Default: ``50``.
             For 3D, keep this large as these are expensive evaluations and are only needed in few time steps.
-        
-        seed : int, optional, optional
+
+        seed : int, optional
             Seed for the random initialization. Change for different outcomes.
-        
-        initial_state : ndarray, optional
-            Initialized state. If None, creates a random one with self.seed 
 
-        dt : float
-            Time step for each time iteration. Keep this small for stability. 
-            NOTE: Different chemical potentials require different dt as the stiffness of the PDE is different for each case.
-        
-        additional_func : list
-            List of additional perturbative function to the `func` and its arguments. The list must be arranged as [function_name, argument1, argument2, ...]. Default : None
+        initial_state : ~numpy.ndarray, optional
+            Initialized state. If ``None``, creates a random one with ``self.seed``.
 
-        additional_mufunc : python function
-            Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through args and kwargs. Default : None 
+        scheme : str, optional
+            Method for solving the PDE. Options: ``'euler'`` and ``'semi_implicit'`` (spectral; much faster). Default: ``'euler'``.
+
+        additional_func : list, optional
+            List of additional perturbative function to the ``func`` and its arguments. The list must be arranged as ``[function_name, argument1, argument2, ...]``. Default: ``None``.
+
+        additional_mufunc : callable, optional
+            Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through ``args`` and ``kwargs``. Default: ``None``.
+
+        Returns
+        -------
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
         """
         N = int(self.BoxSize[0]/self.resolution)
-        phase_field = PhaseField(N = N, p = 1 - 2*self.volumefraction, D = D, num_iter = num_iter, dt=dt, frame_iter = frame_iter, is_3D = self.is_3D, resolution = self.resolution, seed=seed, initial_state = initial_state)
+        frame_iter = num_iter / 10 if frame_iter is None else frame_iter
+        threshold = self.volumefraction if threshold is None else threshold
+        phase_field = PhaseField(model=model,N = N, p = 1 - 2*self.volumefraction, D = D, num_iter = num_iter, dt=dt, 
+                                 scheme=scheme,frame_iter = frame_iter, is_3D = self.is_3D, resolution = self.resolution, seed=seed, initial_state = initial_state)
         phase_field.solve(additional_mufunc=additional_mufunc, additional_func=additional_func,
                         compute_hyperuniformity=compute_hyperuniformity,target_dmean = self.characteristic_length, *args,**kwargs)
-        return phase_field.final_state
-
+        phase = PhaseDistribution(np.where(phase_field.final_state.image>threshold,1,0),phase_field.final_state.resolution)
+        return phase
+    
     def poisson(self):
         r"""
         Generate a two-phase Poisson medium in 2D/3D for the given ``self.volumefraction`` :math:`\phi`.

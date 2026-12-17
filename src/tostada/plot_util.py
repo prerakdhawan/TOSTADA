@@ -127,7 +127,7 @@ class Visualize:
         else:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
     
-    def plot_reciprocal_space(self,ax=None,kmax=60,vmax=20,cmap='cividis',share_scale=True,**kwargs):
+    def plot_reciprocal_space(self,ax=None,kmax=60,vmax=None,cmap='cividis',share_scale=True,**kwargs):
         """
         Plots reciprocal space data of the distribution and its angular-average.
         If PointDistribution, plots the structure factor S(q), If PhaseDistribution, plots the spectral density X(q).

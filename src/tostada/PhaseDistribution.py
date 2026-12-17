@@ -499,7 +499,7 @@ class PhaseDistribution:
         mask = np.ones(self.BoxSize) if window is None else filters.window(('tukey',alpha), self.BoxSize) 
         norm_factor = np.sum(mask) if window is None else np.sum(mask**2)
         xq = sfft.fftshift(sfft.fftn(mask * (self.image - self.volumefraction), workers=-1))
-        xq = np.abs(xq)**2 /norm_factor
+        xq = np.abs(xq)**2 /norm_factor * self.resolution**self.ndim
         if (self.ndim==3):
             [_fftx,_ffty,_fftz] = np.meshgrid(self.ffty,self.fftx,self.fftz)
             data = np.asarray([_fftx,_ffty,_fftz])
@@ -549,7 +549,7 @@ class PhaseDistribution:
             [X,Y,Z] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[1]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[0]),np.linspace(-self.Lz/2,self.Lz/2,self.BoxSize[2]))
             data = np.asarray([X,Y,Z])
         else:
-            [X,Y] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[0]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[1]))
+            [X,Y] = np.meshgrid(np.linspace(-self.Ly/2,self.Ly/2,self.BoxSize[1]),np.linspace(-self.Lx/2,self.Lx/2,self.BoxSize[0]))
             data = np.asarray([X,Y])
         ACFdata = np.concatenate((data, autocov[None,:,:]), axis=0)
         self.ACF = ACFdata
