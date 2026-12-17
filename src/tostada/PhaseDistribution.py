@@ -357,7 +357,7 @@ class PhaseDistribution:
         mask = np.ones(self.BoxSize) if window is None else filters.window(('tukey',alpha), self.BoxSize) 
         norm_factor = np.sum(mask) if window is None else np.sum(mask**2)
         xq = sfft.fftshift(sfft.fftn(mask * (self.image - self.volumefraction), workers=-1))
-        xq = np.abs(xq)**2 /norm_factor
+        xq = np.abs(xq)**2 /norm_factor * self.resolution**self.ndim
         if (self.ndim==3):
             [_fftx,_ffty,_fftz] = np.meshgrid(self.ffty,self.fftx,self.fftz)
             data = np.asarray([_fftx,_ffty,_fftz])
