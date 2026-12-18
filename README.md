@@ -82,6 +82,13 @@ cd tostada
 pip install -e .[dev]
 ```
 
+## Module maturity
+| Module | Status |
+|---|---|
+| `PointDistribution`, `PhaseDistribution`, `Statistics`, `Pointprocess`, `Phaseprocess`,`GaussianRandomFunction`, `plot_util`, `Optimization`, `monte_carlo`, `phase_field_dynamics` | stable |
+| `Optimization_phase`, `util.materials`, `physics.meep_geometry`, `util.Utility`| beta |
+| `Lattice_Particle_Method_gpu` (2D only), `color_system`, `util.postprocess_meep_fields` | experimental |
+
 ## 📚 Citation and Acknowledgements
 
 If you use this toolkit in your research, please consider citing this repository link and in future the corresponding publication (coming soon!). 
