@@ -36,7 +36,7 @@ class ColourSystem:
         # White scaling array
         self.wscale = self.MI.dot(self.white)
         # xyz -> rgb transformation matrix
-        self.T = self.MI / self.wscale[:, np.newaxis]/3
+        self.T = self.MI * self.white[1] / self.wscale[:, np.newaxis]
         self.cmf = cmf.copy()
     def gamma_correct(self, rgb):
         """Apply sRGB gamma correction to linear RGB values."""
@@ -69,10 +69,12 @@ class ColourSystem:
         """
         if (angular_spectrum.ndim == 3):
             I_array = angular_spectrum
+            Imax = np.max(I_array)
+            Imax = Imax if Imax > 0 else 1.0
             Color_array = np.zeros([3,I_array.shape[1],I_array.shape[2]])
             for i in range(I_array.shape[1]):
                 for j in range(I_array.shape[2]):
-                    spectrum = np.c_[wavelength,np.clip(I_array[:,i,j],0,1)] #normalizing by maximum for each wavelength
+                    spectrum = np.c_[wavelength,I_array[:,i,j]/Imax] 
                     rgb = self.spec_to_rgb(spectrum,gamma_correction=gamma_correction)
                     Color_array[:,i,j] = rgb
         elif (angular_spectrum.ndim == 2):
@@ -242,7 +244,7 @@ class ColourSystem:
         return rgb
 
         
-illuminant_D65 = xyz_from_xy(0.3127, 0.3291)
+illuminant_D65 = xyz_from_xy(0.31271, 0.32902)
 
 cs_hdtv = ColourSystem(red=xyz_from_xy(0.67, 0.33),
                        green=xyz_from_xy(0.21, 0.71),
