@@ -1,4 +1,5 @@
 import numpy as np
+import warnings
 from scipy.interpolate import interp1d
 from importlib.resources import files
 with files('tostada.util').joinpath('cie_color_matching_functions.txt').open('r') as f:
@@ -36,7 +37,7 @@ class ColourSystem:
         self.wscale = self.MI.dot(self.white)
         # xyz -> rgb transformation matrix
         self.T = self.MI / self.wscale[:, np.newaxis]/3
-        self.cmf = cmf
+        self.cmf = cmf.copy()
     def gamma_correct(self, rgb):
         """Apply sRGB gamma correction to linear RGB values."""
         rgb = np.clip(rgb, 0.0, 1.0)  # Ensure values are in [0,1]
@@ -80,7 +81,7 @@ class ColourSystem:
             max_vals_ars = np.max(angular_spectrum,axis=1)
             for i in range(angular_spectrum.shape[1]):
                 spectrum = np.c_[wavelength,angular_spectrum[:,i]/np.max(angular_spectrum)]
-                rgb = cs_srgb.spec_to_rgb(spectrum,gamma_correction=gamma_correction)
+                rgb = self.spec_to_rgb(spectrum,gamma_correction=gamma_correction)
                 Color_array[:,i,:] = rgb#a
         else:
             Color_array = self.spec_to_rgb(np.c_[wavelength,angular_spectrum],gamma_correction=gamma_correction)
@@ -122,7 +123,7 @@ class ColourSystem:
         # Handle the case where luminance is zero (black)
         if luminance < 1e-6:
             if out_fmt == 'html':
-                return "#00000084"
+                return "#000000"
             return np.zeros(3)
         
         # Calculate chromaticity coordinates
@@ -161,35 +162,8 @@ class ColourSystem:
         Convert from fractional rgb values to HTML-style hex string.
         """
 
-        hex_rgb = (255 * rgb).astype(int)
+        hex_rgb = np.clip(np.rint(255*np.asarray(rgb,dtype=float)),0,255).astype(int)
         return '#{:02x}{:02x}{:02x}'.format(*hex_rgb)
-
-    def spec_to_xyz(self, spec):
-        """
-        -------------- Redundant ---------------
-        Convert a spectrum to xyz point. 
-        The spectrum must be on the same grid of points as the colour-matching
-        function, self.cmf: 380-780 nm in 5 nm steps.
-
-        """
-        spec_int = interp1d(spec[:,0],spec[:,1])
-        #_xint = interp1d(self.cmf[:,0],self.cmf[:,1])
-        #_yint = interp1d(self.cmf[:,0],self.cmf[:,2])
-        #_zint = interp1d(self.cmf[:,0],self.cmf[:,3])
-        #x0 = _xint(spec[:,0])
-        #y0 = _yint(spec[:,0])
-        #z0 = _zint(spec[:,0])
-        #cmf0 = np.c_[x0,y0,z0]
-        spectrum = spec_int(self.cmf[:,0])
-        XYZ = np.sum(spectrum[:,np.newaxis]*self.cmf[:,1:],axis=0 )
-        #XYZ = np.sum(spec[:,1][:,np.newaxis]*cmf0,axis=0 )
-        #XYZ = np.sum(spec[:, np.newaxis] * self.cmf, axis=0)
-        den = np.sum(XYZ)
-        #print(XYZ.shape,den.shape)
-        return XYZ
-        #if den == 0.:
-        #    return XYZ
-        #return XYZ / den
 
     def spectrum_to_XYZ(self,spectrum,illumination=None,microns=True):
         """
@@ -205,6 +179,8 @@ class ColourSystem:
 
         Illumination : [Nx2] Ndarray
             Illumination of the source with zeroth column as the wavelength and first column as the spectra.
+            NOTE : same units as `spectrum`. If None, a flat (equal-energy, CIE E)
+            illuminant is assumed, which is not the D65 white point used to build the RGB matrix.  
         
         microns : Bool
             Whether the wavelength is in microns or nanometers.
@@ -218,14 +194,16 @@ class ColourSystem:
             factor=1e3 
         else:
             factor=1
-
-        spec_int = interp1d(spectrum[:,0],spectrum[:,1])
-        spec = spec_int(self.cmf[:,0]/factor)
+        grid = self.cmf[:,0]/factor
+        spec_int = interp1d(spectrum[:,0],spectrum[:,1],bounds_error=False, fill_value=0.0)
+        if spectrum[:,0].min() > grid.min() or spectrum[:,0].max() < grid.max():
+            warnings.warn('Spectrum does not span 380-780nm. The uncovered range is filled with zeros.',stacklevel=2)
+        spec = spec_int(grid)
         if (illumination is None):
             illum = np.ones_like(spec)
         else:
-            illumination_int = interp1d(illumination[:,0],illumination[:,1])
-            illum = illumination_int(self.cmf[:,0])
+            illumination_int = interp1d(illumination[:,0],illumination[:,1],bounds_error=False, fill_value=0.0)
+            illum = illumination_int(grid)
         
         XYZ = np.sum(spec[:,np.newaxis]*illum[:,np.newaxis]*self.cmf[:,1:]*5/factor,axis=0)
         N = np.sum(self.cmf[:,2]*illum*5/factor,axis=0) #for normalization of XYZ
@@ -246,11 +224,11 @@ class ColourSystem:
 
         """
 
-        #xyz = self.spec_to_xyz(spec)
         XYZ = self.spectrum_to_XYZ(spec,illumination,microns=microns)
         rgb = self.XYZ_to_RGB(XYZ,gamma_correction=gamma_correction)
-        return rgb #self.gamma_correct(self.T@XYZ)
-        #return self.xyz_to_rgb_with_luminance(xyz, out_fmt)
+        if out_fmt == 'html':
+            return self.rgb_to_hex(rgb)  
+        return rgb
     
     def XYZ_to_RGB(self,XYZ,gamma_correction=False):
         """
@@ -259,6 +237,8 @@ class ColourSystem:
         rgb = self.T @ XYZ #rgb without gamma-correction values
         if (gamma_correction==True):
             rgb = self.gamma_correct(rgb) #RGB values
+        else:
+            rgb = np.clip(rgb,0.0,1.0)
         return rgb
 
         
