@@ -365,30 +365,15 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Optimization
 
     .. automethod:: Optimization.optimize
-
-    .. automethod:: Optimization.Objective
-
     .. automethod:: Optimization.objective_with_custom_grad
-
-    .. automethod:: Optimization.custom_grad
-
-    .. automethod:: Optimization.pair_correlation_objective
-
-    .. automethod:: Optimization.grad_pair_correlation_objective
-
-    .. automethod:: Optimization.finite_diff_grad
-
-    .. automethod:: Optimization.interpolate_Target1D
-
-    .. automethod:: Optimization.dweights_gterm
-
-    .. automethod:: Optimization.overlap_and_grad
-
-    .. automethod:: Optimization.build_roi
-
-    .. automethod:: Optimization.build_vtable
-
     .. automethod:: Optimization.objective_and_grad
+    .. automethod:: Optimization.overlap_and_grad
+    .. automethod:: Optimization.build_roi
+    .. automethod:: Optimization.build_vtable
+    .. automethod:: Optimization.weights_gterm
+    .. automethod:: Optimization.dweights_gterm
+    .. automethod:: Optimization.weights_sterm
+    .. automethod:: Optimization.interpolate_Target1D
 ```
 
 ### Optimization_phase

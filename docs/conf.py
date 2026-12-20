@@ -49,6 +49,7 @@ intersphinx_mapping = {
     "skimage": ("https://scikit-image.org/docs/stable/", None),
     "matplotlib": ("https://matplotlib.org/stable/", None),
     "jax": ("https://docs.jax.dev/en/latest/", None),
+    "jaxopt": ("https://jaxopt.github.io/stable/", None),
 }
 
 # Auto API (deactivated, enable together with "autoapi.extension" above)
