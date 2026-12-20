@@ -983,7 +983,7 @@ class PointDistribution:
 
     def pair_corr_Sq_jax(self,Sq=None,kmax=None):
         r"""
-        Pair correlation function in 2D/3D using pre-computed Structure Factor. 
+        Weighted/Un-weighted Pair correlation function in 2D/3D using pre-computed Structure Factor. 
         Since structure factor is computed using point distribution, this implementation is differentiable but S must be computed for q>>0 for fine real-space resolution.
         
         Parameters
@@ -1001,6 +1001,14 @@ class PointDistribution:
         G2data : jax.Array
             Array of the same shape as ``Sq``. Pair correlation in 2D/3D using structure factor.
         """
+        if self.weights is None:
+            baseline, mean_sq = 1.0, 1.0
+        else:
+            _w = jnp.asarray(self.weights)
+            baseline = float(jnp.mean(jnp.abs(_w)**2))
+            mean_sq  = float(jnp.abs(jnp.mean(_w))**2)
+            if mean_sq <= 0: 
+                mean_sq = 1.0
         if Sq is None:
             Sq = self.Sk_jax_custom(kmax=kmax)
         Sq = jnp.asarray(Sq)
@@ -1013,7 +1021,7 @@ class PointDistribution:
             r_axes.append((jnp.arange(nd) - nd//2) * dr)
             cell *= dr
         kmax=jnp.max(Sq[0])
-        hr = jnp.real(jnp.fft.fftshift(jnp.fft.ifftn(jnp.fft.ifftshift(Sq[-1] - 1.0))))
+        hr = jnp.real(jnp.fft.fftshift(jnp.fft.ifftn(jnp.fft.ifftshift((Sq[-1] - baseline)/mean_sq))))
         hr = hr / (self.particledensity * cell)
         # Generate x and y spatial grids
         Grid = jnp.array(jnp.meshgrid(*r_axes, indexing='ij'))

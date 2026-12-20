@@ -657,7 +657,7 @@ class PhaseDistribution:
             print ('HUD class with alpha={a}'.format(a=Hdata[-1]))
         return Hdata
 
-    def translational_order_metric(self,q_threshold=None,pad=0,**kwargs):
+    def translational_order_metric(self,q_threshold=None,pad=0,D=None,**kwargs):
         r"""
         Translational order metric :math:`\tau` of the phase distribution: the squared spectral density integrated over reciprocal space.
 
@@ -679,6 +679,9 @@ class PhaseDistribution:
         pad : int, default: 0
             Number of leading :math:`q` bins that are skipped, i.e. the points closest to :math:`q = 0`.
 
+        D : float
+            Characteristic length (in microns). Decides the normalization for tau.
+
         **kwargs
             - **pre_factor** (``float``, `default`: ``resolution**ndim``): Prefactor :math:`\Delta^d`, passed to :func:`~tostada.Statistics.tau`.
 
@@ -687,11 +690,11 @@ class PhaseDistribution:
         tau : float
             Translational order metric :math:`\tau`.
         """
-        pre_factor = kwargs.get('pre_factor',self.resolution**self.ndim)
+        pre_factor = kwargs.get('pre_factor',1.0)
         if not hasattr(self, 'Xq_averaged'):
             Xq = self.ReciprocalSpace()
         q_threshold = np.nanmax(self.Xq_averaged[:,0]) if q_threshold is None else q_threshold
-        tau = stats.tau(self.Xq_averaged,spectrum_type='xq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor)
+        tau = stats.tau(self.Xq_averaged,spectrum_type='xq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor, D=D, phi=self.volumefraction)
         return tau
     
     def Dmean_from_q(self,factor=1,kmax=100):

@@ -95,6 +95,12 @@ pip install -e .[dev]
 ```
 
 <!-- ipynb-usage-end -->
+## Module maturity
+| Module | Status |
+|---|---|
+| `PointDistribution`, `PhaseDistribution`, `Statistics`, `Pointprocess`, `Phaseprocess`,`GaussianRandomFunction`, `plot_util`, `Optimization`, `monte_carlo`, `phase_field_dynamics` | stable |
+| `Optimization_phase`, `util.materials`, `physics.meep_geometry`, `util.Utility`| beta |
+| `Lattice_Particle_Method_gpu` (2D only), `color_system`, `util.postprocess_meep_fields` | experimental |
 
 ## 📚 Citation and Acknowledgements
 

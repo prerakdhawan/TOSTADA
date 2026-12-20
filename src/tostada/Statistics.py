@@ -303,8 +303,15 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
         h_tilde = (X - weights_term) / rho
         norm_prefactor = 1.0 / ((2.0 * np.pi) ** dim * (1/rho ** (1.0 / dim))**dim *f_ref**4 )
     elif spectrum_type.lower() == "xq":
-        h_tilde = X
-        norm_prefactor = 1.0
+        D = kwargs.get('D', None)
+        if D is None:
+            raise ValueError("D (characteristic length) must be provided when spectrum_type=='xq'. "
+                "There is no universal choice for a two-phase medium: use "
+                "PhaseDistribution.Dmean_from_q() where X(q) has a clear peak, or a known physical feature size otherwise.")
+        phi = kwargs.get('phi', None)
+        contrast = 1.0 if phi is None else phi * (1.0 - phi) 
+        h_tilde = X / contrast 
+        norm_prefactor = 1.0 / ((2.0 * np.pi) ** dim * D ** dim) 
     omega_d = 2.0 * np.pi ** (dim / 2.0) / sps.gamma(dim / 2.0)
     integrand = (np.abs(h_tilde) ** 2) * (q ** (dim - 1))
     radial_integral = np.trapezoid(integrand, q)

@@ -95,7 +95,7 @@ class Spectrum:
         self.wavelength = wavelength # in microns
         self.spectra = spectra
         self.distribution = distribution
-        self.Sq_int, self.Sq1d_int = [None,None] if self.distribution is None else self.interpolate_kspace(kmax,dkx=2*np.pi/self.distribution.Lx,form_factor=form_factor)
+        self.Sq_int, self.Sq1d_int = [None,None] if self.distribution is None else self.interpolate_kspace(kmax,dkx=2*np.pi/self.distribution.BoxSize[0],form_factor=form_factor)
         
     def interpolate_kspace(self,kmax,dkx,form_factor):
         """
@@ -127,13 +127,19 @@ class Spectrum:
         Sq_averaged = Sq_[1]
         Kx_axis = np.array(Sq[0][0, :]) 
         Ky_axis = np.array(Sq[1][:, 0]) 
+        Interp_array = np.array(Interp_array, dtype=float)
+        ix = int(np.argmin(np.abs(Kx_axis)))
+        iy = int(np.argmin(np.abs(Ky_axis)))
+        nb  = [Interp_array[iy,ix+d] for d in (-1,1) if 0 <= ix+d < Interp_array.shape[1]]
+        nb += [Interp_array[iy+d,ix] for d in (-1,1) if 0 <= iy+d < Interp_array.shape[0]]
+        Interp_array[iy,ix] = np.mean(nb) 
         interp_Sq = RegularGridInterpolator(
             (Ky_axis, Kx_axis),  
             np.array(Interp_array),
             bounds_error=False,
             fill_value=0.0  
             )
-        interp_Sq1d = interp1d(Sq_averaged[:,0],Sq_averaged[:,1])
+        interp_Sq1d = interp1d(Sq_averaged[:,0],Sq_averaged[:,1],bounds_error=False, fill_value=0.0)
         return interp_Sq,interp_Sq1d
     
     def Angular_spectrum(self,theta_res=200):
@@ -162,15 +168,14 @@ class Spectrum:
         for i in range(self.wavelength.shape[0]):
             kmod = (2*np.pi/(self.wavelength[i]))*np.sin(theta_array)
             karray = np.meshgrid(kmod,kmod)
-            k_array = np.stack([karray[0].ravel(), karray[1].ravel()], axis=-1)
+            k_array = np.stack([karray[1].ravel(), karray[0].ravel()], axis=-1)
             k_int = kmod[kmod>0]
-            k_int = np.where(k_int<np.min(self.distribution.Sq_averaged[:,0]),np.min(self.distribution.Sq_averaged[:,0]),k_int)
-            
+
             S1dnew = self.Sq1d_int(k_int)
-            Sqnew = self.Sq_int(k_array)
+            Sqnew  = self.Sq_int(k_array).reshape(karray[0].shape)
 
             I1d_array.append(S1dnew)
-            I_array[i,:,:] = Sqnew.reshape(karray[0].shape) / np.max(Sqnew)
+            I_array[i,:,:] = Sqnew
 
         I1d_array = np.asarray(I1d_array)
         return I_array,I1d_array
