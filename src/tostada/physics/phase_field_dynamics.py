@@ -457,7 +457,7 @@ class PhaseField:
     
 
     # solver function with performance tracking
-    def solve(self, additional_mufunc=None, additional_func=None,compute_hyperuniformity=True,target_dmean = None, *args,**kwargs): 
+    def solve(self, additional_mufunc=None, additional_func=None,compute_hyperuniformity=False,target_dmean = None, *args,**kwargs): 
         """
         Time-evolution for the Phase field. Returns a `tostada.PhaseDistribution` object.
         """
