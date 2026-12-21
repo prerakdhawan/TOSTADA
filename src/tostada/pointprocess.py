@@ -444,7 +444,7 @@ class Pointprocess:
         else:
             pts = init_state
         opt = Optimization(pts,Qmax= Qmax ) 
-        if (target.ndim==2):
+        if (target is not None and target.ndim==2):
             opt.Target = opt.interpolate_Target1D(target)
         else:
             opt.Target = target
