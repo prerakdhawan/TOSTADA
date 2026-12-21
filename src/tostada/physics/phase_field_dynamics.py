@@ -424,7 +424,8 @@ class PhaseField:
         """
         Initialization of the field.
         """
-        psi_i = cp.asarray(self.p+np.random.uniform(-noise,noise,[self.N]*self.ndim) )
+        rng = np.random.default_rng(self.seed)
+        psi_i = cp.asarray(self.p + rng.uniform(-noise, noise, [self.N]*self.ndim))
         #c = rng.choice([-1, 1], np.ones([self.N]*self.ndim).shape, p=[0.5 + (self.p / 2), 0.5 - (self.p / 2)])
         psi_ = (psi_i - np.min(psi_i))/(np.max(psi_i)-np.min(psi_i))
         print(f"Initial mean value: {cp.mean(psi_):.4f}")
