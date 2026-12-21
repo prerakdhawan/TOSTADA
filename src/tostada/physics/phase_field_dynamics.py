@@ -306,7 +306,13 @@ class PhaseField:
             xi = cp.random.standard_normal(psi.shape, dtype=psi.dtype)
             pref = np.sqrt(2.0 * self.D * noise_amp / (dt * self.resolution ** self.ndim))
             rhs = rhs + dt * k * rfftn(pref * xi)
-        return rhs / self._denom
+        out = rhs / self._denom 
+        rev = (-cp.arange(self.N)) % self.N 
+        for j in ((0, -1) if self.N % 2 == 0 else (0,)):
+            P = out[..., j]
+            Pm = P[rev] if self.ndim == 2 else P[rev][:, rev]
+            out[..., j] = 0.5 * (P + cp.conj(Pm))
+        return out
 
     @staticmethod
     def KS_damped_spectral(psi, kx, ky, nu, kappa, lam, alpha=0.0):
