@@ -54,9 +54,9 @@ def generate_grf(max_dist, dx, correlation_length, param,is_3D=False, options=['
     is_3D : bool, default: False
         If ``True``, a 3D field is generated, otherwise a 2D field.
 
-    options : list of str, default: ['gaussian']
+    options : list of str, optional
         Covariance functions for each entry in ``param``, which are multiplied with the sinc correlation.
-        See :func:`~tostada.Statistics.rho_analytic` for the valid options.
+        See :func:`~tostada.Statistics.rho_analytic` for the valid options. Default: ``['gaussian']``.
 
     Returns
     -------
