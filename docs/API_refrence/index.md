@@ -127,7 +127,6 @@ The core classes for studying these distributions are:
     .. automethod:: PointDistribution.compute_morphology
     .. automethod:: PointDistribution.get_morphological_parameters
     .. automethod:: PointDistribution.filter_polygons
-    .. automethod:: PointDistribution.getMk_theory
 ```
 
 #### Computation
