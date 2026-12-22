@@ -65,7 +65,8 @@ class Optimization:
 
     The objective function together with its gradient is passed to the optimizer :class:`jaxopt.ScipyMinimize` in :meth:`optimize`.
 
-    Currently only implemented for :class:`~tostada.PointDistribution.PointDistribution` and in 2D.
+    Currently only implemented for 2D. 
+    For optimization of a :class:`~tostada.PhaseDistribution.PhaseDistribution` refer to :class:`~tostada.Optimization_phase.Optimization_phase`.
 
     Parameters
     ----------
