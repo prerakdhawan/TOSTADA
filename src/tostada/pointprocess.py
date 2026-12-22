@@ -186,6 +186,7 @@ class Pointprocess:
 
         correlation_length : float, default: 0
             Correlation length for the perturbations. Normalized to lattice constants.
+            Only has an effect if ``noise > 0``.
 
         is_periodic : bool, default: True
             Condition for periodic boundaries.
@@ -587,7 +588,7 @@ class Pointprocess:
     def reciprocal_space_optimization(self, target, Qmax, q_f=None, init_state=None, **kwargs):
         r"""
         Create a point distribution with periodic boundaries for a prescribed structure factor.
-        Shifts positions until :math:`S(k)` matches the target structure factor in the region :math:`q_i \lt |k| \lt q_f`.
+        Shifts positions until :math:`S(k)` matches the target structure factor in the region :math:`\pi / L_x \lt |k| \lt q_f`.
         Currently only implemented in 2D.
 
         Uses :class:`~tostada.Optimization.Optimization` (L-BFGS-B) to minimize
@@ -604,13 +605,13 @@ class Pointprocess:
         target : ~numpy.ndarray
             Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, S(q)`,
             where :math:`q` has to reach at least :math:`\sqrt{2} \cdot Q_\mathrm{max}`,
-            or a 2D target of shape ``(3, n_k, n_k)`` containing :math:`q_x, q_y, S` on the grid belonging to ``Qmax``,
-            where ``n_k`` is the number of points along each axis of the 2D grid.
+            or a 2D target of shape ``(3, n_ky, 2*n_kx - 1)`` containing :math:`q_x, q_y, S`,
+            given on the grid of :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom` up to ``Qmax``.
 
         Qmax : float
             Extent of the reciprocal-space grid on which :math:`S(\mathbf{k})` is computed.
             Note: Since pair correlations are evaluated using the structure factor, the larger this value,
-            the better the resolution of the pair correlation function (``dr = 2*pi/Qmax``).
+            the better the resolution of the pair correlation function (``dr = pi/Qmax``).
 
         q_f : float, optional
             Largest wave number which is optimized. If not provided, it will be set to :math:`2\pi/a_x`.
@@ -856,8 +857,8 @@ class Pointprocess:
             Use :func:`~tostada.Statistics.harmonic_potential` for a trap along one axis.
 
         external_kwargs : dict, optional
-            Keyword arguments forwarded to the :class:`~tostada.monte_carlo.MonteCarlo` constructor,
-            see its documentation for valid arguments.
+            Parameters forwarded to ``external``,
+            e.g. ``dict(A=1,r0=0,axis=2)`` for :func:`~tostada.Statistics.harmonic_potential`.
 
         is_periodic : bool, default: True
             Periodic boundaries along x and y.
