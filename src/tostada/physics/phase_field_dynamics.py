@@ -63,7 +63,7 @@ class PhaseField:
     Time evolve a :class:`~tostada.PhaseDistribution.PhaseDistribution` in 2D/3D with GPU acceleration (CuPy) using phase field theory.
     The phase evolution occurs with thermodynamic, symmetry
     and other considerations imposed via an appropriate free energy for a given morphology.
-    The :class:`~tostada.PhaseDistribution.PhaseDistribution` modelled here can be interpreted as a spatially inhomogeneous field that,
+    The :class:`~tostada.PhaseDistribution.PhaseDistribution` modeled here can be interpreted as a spatially inhomogeneous field that,
     when optimized via a free-energy minimization protocol, exhibits several spatially localized maxima,
     each of which can be identified as the average location of atoms/particles.
     Such a phase evolution has been widely used to study grain boundary dynamics, crystal nucleation, crystal growth, glass formation,
@@ -88,7 +88,7 @@ class PhaseField:
 
     p : float, default: 0.14
         Mean value of the initial field created by :meth:`initialize_lattice_2`.
-        For :meth:`initialize_lattice`, it controls the volume fraction, where solid fraction = 0.5 - p/2.
+        For :meth:`initialize_lattice`, it controls the volume fraction, where solid fraction = :math:`0.5 - p/2`.
 
     D : float, default: 1.0
         Mobility or diffusion coefficient. A larger value implies faster simulation. For convergence, reduce ``dt`` appropriately.
@@ -108,12 +108,12 @@ class PhaseField:
         Is the phase distribution in 3D or 2D.
 
     resolution : float, default: 0.01
-        Resolution of each pixel in microns. ``'semi_implicit'`` uses it for the wave numbers.
+        Resolution of each pixel in µm. ``'semi_implicit'`` uses it for the wave numbers.
         With ``'euler'``, the Laplacian is taken per pixel,
         only the derivatives inside ``'pfc_square'`` and ``'ks_damped'`` use the units of ``kx`` and ``ky``.
 
     seed : int, optional
-        Seed for :meth:`initialize_lattice`, it has no effect on :meth:`solve`. If ``None``, defaults to 12.
+        Seed for :meth:`initialize_lattice`, it has no effect on :meth:`solve`. If ``None``, defaults to ``12``.
 
     initial_state : ~numpy.ndarray, optional
         Initialized state of shape ``(N, N)`` or ``(N, N, N)``. If ``None``, :meth:`initialize_lattice_2` creates a random one.
@@ -131,13 +131,14 @@ class PhaseField:
         Evolved phase field, normalized to ``[0, 1]``. Set by :meth:`solve`.
 
     mean_psi_history : ~numpy.ndarray
-        Mean value of the normalized field (solid fraction) at every ``frame_iter`` iterations. Set by :meth:`solve`.
+        Array of shape ``(n,)``. Mean value of the normalized field (solid fraction) at every ``frame_iter`` iterations.
+        Set by :meth:`solve`.
 
     hyperuniformity_hist : ~numpy.ndarray
-        Hyperuniformity index ``H`` over time. Only set if ``compute_hyperuniformity`` is ``True``.
+        Array of shape ``(n,)``. Hyperuniformity index ``H`` over time. Only set if ``compute_hyperuniformity`` is ``True``.
 
     feature_hist : ~numpy.ndarray
-        Mean feature size ``Dmean`` over time. Only set if ``compute_hyperuniformity`` is ``True``.
+        Array of shape ``(n,)``. Mean feature size ``Dmean`` over time. Only set if ``compute_hyperuniformity`` is ``True``.
     """
     def __init__(
         self,
@@ -189,7 +190,8 @@ class PhaseField:
     @staticmethod
     def mu_Cahn_Hilliard(psi: cp.ndarray, gamma: float, a: float = -1.0, b: float = 1.0): 
         r"""
-        Chemical potential for solving the Cahn-Hilliard (CH) equation :math:`\frac{\partial \psi}{\partial t} = D \nabla^2 \mu`, given by
+        Chemical potential for solving the Cahn-Hilliard (CH) equation :math:`\frac{\partial \psi}{\partial t} = D \nabla^2 \mu`,
+        given by
 
         .. math::
 
@@ -250,7 +252,7 @@ class PhaseField:
             Effective temperature control parameter. Acts similar to an :math:`E/kT` term. Controls order vs disorder.
 
         q0 : float, default: 1.0
-            Characteristic spatial frequency. Controls the characteristic length scale of the domain
+            Characteristic wave number. Controls the characteristic length scale of the domain
             (:math:`q_0 = 2\pi / D_\mathrm{mean}`, with :math:`D_\mathrm{mean}` in pixels).
 
         Returns
@@ -305,7 +307,7 @@ class PhaseField:
         q1 : float, default: 1.0
             First preferred wave number, in the same units as ``kx`` and ``ky``.
 
-        q2 : float, default: sqrt(2)
+        q2 : float, default: ``np.sqrt(2)``
             Second preferred wave number. Use :math:`\sqrt{2} q_1` for a square lattice, the default does not adapt to ``q1``.
 
         Returns
@@ -342,11 +344,11 @@ class PhaseField:
             \qquad k = \frac{q}{q_0}, \quad k_j = \frac{q_j}{q_0}, \quad R_0 = 0
 
         For :math:`R = 0`, :math:`1 - \hat{C}` has degenerate minima at every :math:`q_j`. :math:`\epsilon < 0` is the quench depth.
-        :math:`R > 0` penalises the higher modes relative to the first, which influences whether squares or triangles form.
+        :math:`R > 0` penalizes the higher modes relative to the first, which influences whether squares or triangles form.
 
         Parameters
         ----------
-        q : float or ndarray
+        q : float or ~numpy.ndarray
             Wave number(s) :math:`q = |\mathbf{q}|` at which to evaluate the kernel.
 
         peaks : list of float
@@ -361,7 +363,7 @@ class PhaseField:
 
         Returns
         -------
-        float or ndarray
+        float or ~numpy.ndarray
             Kernel :math:`\hat{C}(q)`, same shape as ``q``.
         """
         R = np.atleast_1d(R).astype(float)
@@ -473,8 +475,8 @@ class PhaseField:
             - ``'pfc_square'``: ``q1``, ``q2`` (default ``sqrt(2) * q1``), ``eps`` (default ``-0.15``), ``R`` (default ``0.05``).
             - ``'xpfc'``: ``kernel`` (see :meth:`correlation`), ``eta`` (default ``0.5``), ``chi`` (default ``1/3``).
 
-            The other models also accept ``kernel``, which is added to :math:`\hat{L}`,
-            as well as ``eta`` (default ``0.0``) and ``chi`` (default ``1.0``), with :math:`\mathcal{N}(\psi) = -\eta \psi^2 + \chi \psi^3`.
+            The other models also accept ``kernel``, which is added to :math:`\hat{L}`, as well as ``eta`` (default ``0.0``)
+            and ``chi`` (default ``1.0``), with :math:`\mathcal{N}(\psi) = -\eta \psi^2 + \chi \psi^3`.
 
         Returns
         -------
@@ -606,7 +608,8 @@ class PhaseField:
         Returns
         -------
         cupy.ndarray
-            Effective chemical potential, same shape as ``psi``. For ``'ks_damped'``, this is :math:`\partial_t \psi` without the factor ``D``.
+            Effective chemical potential, same shape as ``psi``. For ``'ks_damped'``,
+            this is :math:`\partial_t \psi` without the factor ``D``.
 
         Raises
         ------
@@ -695,7 +698,7 @@ class PhaseField:
 
         Returns
         -------
-        numpy.ndarray
+        ~numpy.ndarray
             Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D with values ``-1`` and ``1``.
         """
         rng = np.random.default_rng(seed=self.seed)
@@ -940,11 +943,11 @@ class PhaseField:
         times : list of float
             Simulation times of the recorded values.
 
-        hyperuniformity_hist : numpy.ndarray
-            Hyperuniformity index ``H`` at each time in ``times``.
+        hyperuniformity_hist : ~numpy.ndarray
+            Array of shape ``(n,)``. Hyperuniformity index ``H`` at each time in ``times``.
 
-        structure_size_hist : numpy.ndarray
-            Mean feature size ``Dmean`` at each time in ``times``.
+        structure_size_hist : ~numpy.ndarray
+            Array of shape ``(n,)``. Mean feature size ``Dmean`` at each time in ``times``.
         """
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8))
         
@@ -970,11 +973,11 @@ class PhaseField:
     # Plot multiple views of the 3D data
     def plot_lattice(self, c, ax, t, i) -> None:
         """
-        Draws the current phase field and saves it to ``Phasefield_gifs/tmp/``.
+        Draws the current phase field and saves it to ``Phasefield_gifs/tmp/``, which :meth:`solve` creates.
 
         Parameters
         ----------
-        c : numpy.ndarray
+        c : ~numpy.ndarray
             Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D representing the phase field. In 3D, only the middle slice is plotted.
 
         ax : matplotlib.axes.Axes
@@ -1043,8 +1046,8 @@ class PhaseField:
 
         Parameters
         ----------
-        filestr : str, optional
-            Additional string to append to the output GIF filename, by default ``''``.
+        filestr : str, default: ''
+            Additional string to append to the output GIF filename.
         """
         path_in: str = "Phasefield_gifs/tmp/*.png"
         path_out: str = f"Phasefield_gifs/phase_evolution-{self.ndim}d-D={self.D:.3g}-p={self.p:.3g}_{self.model[0]}{filestr}.gif"
