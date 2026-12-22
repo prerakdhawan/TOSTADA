@@ -245,7 +245,7 @@ class Phaseprocess:
         phase = self.microstructure_from_pointdistribution(type='poisson',diameter=diameter,is_periodic=is_periodic,is_porous=is_porous)
         return phase
 
-    def phasefield_microstructure(self, model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic'], 
+    def phasefield_microstructure(self, model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_square','xpfc'], 
                                 threshold=None, D = None, num_iter = None, dt = None, 
                                 frame_iter = None, seed=None, initial_state = None,scheme='semi_implicit',
                                 additional_func = None, additional_mufunc = None, compute_hyperuniformity = False,
@@ -271,11 +271,9 @@ class Phaseprocess:
 
             - ``'pfc_bcc'``
 
-            - ``'pfc_fcc'``
-
             - ``'pfc_square'``
 
-            - ``'pfc_cubic'``
+            - ``'xpfc'``
 
         threshold : float, optional
             Threshold value for binarizing the phase field. If ``None``, uses the ``volumefraction`` defined in the definition of :class:`~tostada.phaseprocess.Phaseprocess`. Default: ``None``.

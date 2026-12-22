@@ -126,8 +126,8 @@ class LatticeParticleMethod:
         #self.tree = cKDTree(self._positions)  # Rebuild the KDTree
 
     def get_strain_parameters(self):
-        self.k1 = 2*self.Y*self.thickness /(1+self.v)
-        self.k2 = self.Y*self.thickness /(1+self.v)
+        self.k1 = 1*self.Y*self.thickness /(1+self.v)
+        self.k2 = 0.5*self.Y*self.thickness /(1+self.v)
         if (self.mode=='plane-strain'):
             #self.T = self.Y * (4*self.v - 1) / ( (2+np.sqrt(2) )**2 * (1+self.v)*(1 - 2*self.v))
             self.T = self.Y * self.thickness * (4*self.v - 1) / ( (2) * (1+self.v)*(1 - 2*self.v))
@@ -136,7 +136,7 @@ class LatticeParticleMethod:
             self.Czz = 0.5 * self.Y * (1 - 2 * self.v) / ((1+self.v)*(1 - 2*self.v))
         else:
             #self.T = (0.5*self.Y * (3*self.v-1) * (1-self.v) ) / ( (1+self.v) * (1-2*self.v)**2) #works with get_Es. 
-            self.T = self.Y * (3*self.v - 1) * self.thickness/ ( (2+np.sqrt(2) )**2 * (1 - self.v**2))
+            self.T = 0.5*self.Y * (3*self.v - 1) * self.thickness/ ( (2+np.sqrt(2) )**2 * (1 - self.v**2))
             self.Cxx = self.Y * (1) / ((1 - self.v**2))
             self.Cxy = self.Y * (self.v) / ((1 - self.v**2))
             self.Czz = 1 * self.Y * (1 - self.v) / ((1 - self.v**2))
@@ -253,8 +253,8 @@ class LatticeParticleMethod:
         #_masktop = cp.isin(self.pairlist0_cp[top_ind],bottom_ind)#cp.where(self.bottom_edge)[0])
         #_maskbottom = cp.isin(self.pairlist0_cp[bottom_ind],top_ind)#cp.where(self.top_edge)[0])
 
-        shifts_lr = cp.array([Lx,0])@ affine_matrix
-        shifts_ud = cp.array([0,Ly])@ affine_matrix
+        shifts_lr = affine_matrix@cp.array([Lx,0])
+        shifts_ud = affine_matrix@cp.array([0,Ly])
         Distance_pairs_[left_ind] = Distance_pairs_[left_ind] + _maskleft[...,None] * shifts_lr
         Distance_pairs_[right_ind] = Distance_pairs_[right_ind] - _maskright[...,None] * shifts_lr
         Distance_pairs_[top_ind] = Distance_pairs_[top_ind] - _masktop[...,None] * shifts_ud
@@ -688,7 +688,7 @@ class LatticeParticleMethod:
 
         M_sel = M_reg[valid_particles]   # (Nv,3,3)
         b_sel = b[valid_particles]       # (Nv,3)
-        E_sel = cp.linalg.solve(M_sel, b_sel)  # (Nv,3)
+        E_sel = cp.linalg.solve(M_sel, b_sel[:,:,None])[:,:,0]  # (Nv,3)
         eps_xx[valid_particles] = E_sel[:, 0]
         eps_xy[valid_particles] = E_sel[:, 1]
         eps_yy[valid_particles] = E_sel[:, 2]
@@ -766,7 +766,7 @@ class LatticeParticleMethod:
         KinE0 = self.Global_Energies(velocities)
         affine_matrix = cp.eye(2) if affine_matrix is None else cp.asarray(affine_matrix)
         self.positions = ((affine_matrix)@ self.positions.T).T
-        boxsize = affine_matrix @ boxsize
+        #boxsize = affine_matrix @ boxsize
         for i in range(1, num_steps):        
             #self.positions = ((affine_matrix)@ self.positions.T).T
             #boxsize = affine_matrix @ boxsize
@@ -879,7 +879,11 @@ class LatticeParticleMethod:
         Displacement_history = cp.zeros([num_T,num_particles,2])
         self.init_exclusions = self.exclusions
         max_stresses = cp.ones(num_particles) * self.Material.tensile_strength #r value for each particle. Initial value: sigma_t (tensile strength)
-        #Edensity = []
+        Ustrain_history = []
+        peak_force = []
+        excluded = cp.zeros(num_particles, dtype=bool)
+        excluded[cp.asarray(self.exclusions)] = True
+        KE_max = 0
         KinE = []
         #iter_array = [] #to record the steps where quantities are recorded
         #KinE0 = self.Global_Energies(velocities)
@@ -888,12 +892,19 @@ class LatticeParticleMethod:
         for i in range(1, num_steps+1):        
             damaged_particles = cp.where(damage_i>0.995)[0]#,True,False)
             #self.exclusions = cp.append(self.exclusions,damaged_particles)
-            self.exclusions = np.unique(np.concatenate((self.exclusions, asnumpy(damaged_particles))))
-            mask_ = ~np.isin(self.pairlist0, self.exclusions)
-            self.mask_cp = cp.asarray(mask_.astype(float))
-            self.inclusions = np.where(np.isin(np.arange(self.init_positions.shape[0]),
-                                   self.exclusions), False, True)
-            self.inclusions_cp = cp.asarray(self.inclusions)
+            #!self.exclusions = np.unique(np.concatenate((self.exclusions, asnumpy(damaged_particles))))
+            #!mask_ = ~np.isin(self.pairlist0, self.exclusions)
+            #!self.mask_cp = cp.asarray(mask_.astype(float))
+            #!self.inclusions = np.where(np.isin(np.arange(self.init_positions.shape[0]),
+            #!                       self.exclusions), False, True)
+            newly = (damage_i > 0.995) & ~excluded
+            if bool(newly.any()):                                    # one tiny sync per step
+                excluded |= newly
+                self.mask_cp = (~excluded[self.pairlist0_cp]).astype(cp.float64)   # same result as np.isin, on GPU
+                self.inclusions_cp = ~excluded
+                self.inclusions = asnumpy(self.inclusions_cp)
+                self.exclusions = cp.where(excluded)[0]              # keep as a cupy index array during the run    
+            #!self.inclusions_cp = cp.asarray(self.inclusions)
             r0 = self.positions
             v0 = velocities
             KinE0=self.Global_Energies(v0) # here for prescribed velocity
@@ -910,6 +921,7 @@ class LatticeParticleMethod:
 
             Force_i[self.exclusions] = 0
             Forces[self.exclusions] = 0
+            peak_force.append(cp.max(Force_i,axis=0))
             velocities = v0 + (dt)*(-kwargs.get('damping_factor',0)*v0  + (Force_ext - Force_i)/self.mass)
             velocities[force_roi] = applied_velocity if np.isscalar(applied_velocity) else applied_velocity[force_roi] #! comment if doing force study
             velocities[outside] = 0
@@ -925,14 +937,17 @@ class LatticeParticleMethod:
             sigma_yield[self.exclusions] = 0
             damage_i, sigma_max_i = self.damage_evolution(sigma_yield, max_stresses, self.Material.tensile_strength, degradation_rate)
             max_stresses = cp.max(cp.stack([sigma_max_i,max_stresses]),axis=0)
+            Ed = 0.5 * self.SpringMatrix * (self.StrainMatrix)**2
+            Ustrain_history.append( np.nansum(Ed[self.inclusions_cp] ))
             self.max_stresses = max_stresses
             if (KinE_n<=KinE0):
                 velocities = v0*0 #! comment if doing force study
                 velocities[force_roi] = applied_velocity if np.isscalar(applied_velocity) else applied_velocity[force_roi] #! comment if doing force study
                 force_measurement.append(Force_i)
                 time_idx.append(i)
-                print ('current KE=',KinE_n)
-                print ('Ratio=',KinE_n/cp.max(cp.asarray(KinE)))
+                #print ('current KE=',KinE_n)
+                KE_max = max(KE_max, float(KinE_n))
+                print ('Ratio=',KinE_n/KE_max)#cp.max(cp.asarray(KinE)))
                 print ('velocities set to zero at t=',i)
             if np.logical_and((np.mod(i,at_every)==0),(damage_i > 0.99).any()):
                 print("Damage initiated at time={n}".format(n=i))
@@ -964,6 +979,8 @@ class LatticeParticleMethod:
                 lode_angle_hist.append(self.lode_angles)
                 print ('current time step={n}'.format(n=i))
 
+        self.peak_force_history = asnumpy(cp.asarray(peak_force))
+        self.Ustrain_history = asnumpy(cp.asarray(Ustrain_history))
         self.iter_array = iter_array
         self.sigma_history = sigma_history
         self.position_history = position_history
@@ -1031,7 +1048,7 @@ class LatticeParticleMethod:
         """
         Stresses = self.get_stresses(Force_pairs)
         Strains = self.get_strains()
-        return 0.5*(Stresses[0]*Strains[0].T.flatten() + Stresses[1]*Strains[1].T.flatten() + Stresses[2]*Strains[2].T.flatten())
+        return 0.5*(Stresses[0]*Strains[0].T.flatten() + 2*Stresses[1]*Strains[1].T.flatten() + Stresses[2]*Strains[2].T.flatten())
     
     def stress_from_constitutive_relations(self):
         """
@@ -1138,7 +1155,7 @@ class LatticeParticleMethod:
         b = lam*cp.sqrt(J2) + B*I1
         sigma_dp = (b + cp.sqrt(b**2 + 4*A*J2) )/2
         #sigma_dp = gaussian_filter(sigma_dp,sigma=kwargs.get('sigma',1), truncate=kwargs.get('truncate',3)) #,mode=mode)
-        return sigma_dp
+        return sigma_dp/kwargs.get('fc_over_ft',1.0)
     
     def damage_evolution(self,current_stresses, max_stresses, tensile_strength, degradation_rate):
         """
@@ -1280,10 +1297,10 @@ class LatticeParticleMethod:
         Sigma_h : 
             Homogenized stress tensor. Each column summarizes the mean [sigxx,sigxy,sigyy] for the three tests.
         """
-        image = phase.image[1:,1:] 
-        image[:, 0] = image[:, -1]
-        image[0, :] = image[-1, :] # corrects any spurious noise at the boundaries inspite of the periodicity
-        phase.image = np.bool(image)
+        #!image = phase.image[1:,1:] 
+        #!image[:, 0] = image[:, -1]
+        #!image[0, :] = image[-1, :] # corrects any spurious noise at the boundaries inspite of the periodicity
+        #!phase.image = np.bool(image)
         system = LatticeParticleMethod(Phase=phase,Material=Mat,thickness=thickness,is_periodic=True)
         particle_roi = np.full(system.positions.shape[0],True)
         Force_roi = np.full(system.positions.shape,False) 
@@ -1347,7 +1364,8 @@ class LatticeParticleMethod:
         Eps_h = 2*np.array([[Eps1[0],Eps2[0],Eps3[0]],[Eps1[2],Eps2[2],Eps3[2]], [Eps1[1],Eps2[1],Eps3[1]] ] ) # factor of 2 from particle->bonds conversion 
         Eps_h[2] = Eps_h[2]*2 # converting to engineering strain
         Sigma_h = np.array([[Sigma1[0],Sigma2[0],Sigma3[0]],[Sigma1[2],Sigma2[2],Sigma3[2]], [Sigma1[1],Sigma2[1],Sigma3[1]] ] )
-        Eps_h = np.array([[ 4*strain_rate, 0,  2*strain_rate],[0,  4*strain_rate, 0],[ 0, 0,  2*strain_rate]]) # factor of 4 to account for particle-bond disparity. 
+        #!Eps_h = np.array([[ 4*strain_rate, 0,  2*strain_rate],[0,  4*strain_rate, 0],[ 0, 0,  2*strain_rate]]) # factor of 4 to account for particle-bond disparity. 
+        Eps_h = np.diag([strain_rate, strain_rate, strain_rate])
         Stiffness_matrix_eff = (Sigma_h@np.linalg.inv(Eps_h)) 
         hm_results = homogenization_results(effective_stiffness_voigt = Stiffness_matrix_eff, 
                                             eps_h = Eps_h, sigma_h = Sigma_h, stress_conc = asnumpy(cp.array([stress_concx,stress_concy, stress_concxy])),
@@ -1434,8 +1452,7 @@ class homogenization_results:
 
         # 2D Reuss (from compliance)
         K_R = 1.0 / (S[0,0] + S[1,1] + 2*S[0,1])
-        mu_R = 1.0 / (S[0,0] + S[1,1] - 2*S[0,1] + S[2,2])
-
+        mu_R = 2.0 / (S[0,0] + S[1,1] - 2*S[0,1] + S[2,2])
         # 2D isotropic equivalent E, nu
         E_V = 4*K_V*mu_V / (K_V + mu_V)
         E_R = 4*K_R*mu_R / (K_R + mu_R)

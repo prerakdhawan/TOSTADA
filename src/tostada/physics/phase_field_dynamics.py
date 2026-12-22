@@ -142,7 +142,7 @@ class PhaseField:
     """
     def __init__(
         self,
-        model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic','xpfc'],
+        model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_square','xpfc'],
         N: int = 64,
         p: float = 0.14,  # p controls volume fraction: 0.5 + p/2 = solid fraction
         D: float = 1,
@@ -322,16 +322,6 @@ class PhaseField:
         linear_hat = ((L1 * L2) + eps) * psi_hat
         mu = cp.fft.ifftn(linear_hat).real + psi**3
         return -mu
-    
-    @staticmethod
-    def mu_PFC_fcc(psi: cp.ndarray,r: float,q0: float = 1,*args): 
-        """
-        Todo : NOT finished. Implement the correct expression.
-        """
-        lap_c = laplace(psi, mode="wrap")
-        lap2_c = laplace(lap_c, mode="wrap")
-        mu = psi * (q0**4+r) + 2*q0**2*lap_c + lap2_c + psi**3
-        return mu
 
     @staticmethod
     def kernel_multimode(q, peaks, eps=-0.15, R=0.05):
@@ -710,8 +700,7 @@ class PhaseField:
     def initialize_lattice_2(self, noise : float = 0.01):
         r"""
         Initialization of the field with uniform noise around ``self.p``.
-        Used by :meth:`solve` if ``self.initial_state`` is ``None``.
-        Note that ``self.seed`` has no effect here, use ``np.random.seed`` for reproducible results.
+        Used by :meth:`solve` if ``self.initial_state`` is ``None``. The random generator is seeded with ``self.seed``.
 
         Parameters
         ----------
@@ -723,7 +712,8 @@ class PhaseField:
         cupy.ndarray
             Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D with mean value close to ``self.p``.
         """
-        psi_i = cp.asarray(self.p+np.random.uniform(-noise,noise,[self.N]*self.ndim) )
+        rng = np.random.default_rng(self.seed)
+        psi_i = cp.asarray(self.p + rng.uniform(-noise, noise, [self.N]*self.ndim))
         #c = rng.choice([-1, 1], np.ones([self.N]*self.ndim).shape, p=[0.5 + (self.p / 2), 0.5 - (self.p / 2)])
         psi_ = (psi_i - np.min(psi_i))/(np.max(psi_i)-np.min(psi_i))
         print(f"Initial mean value: {cp.mean(psi_):.4f}")
