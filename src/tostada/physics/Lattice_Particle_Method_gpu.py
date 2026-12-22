@@ -879,7 +879,11 @@ class LatticeParticleMethod:
         Displacement_history = cp.zeros([num_T,num_particles,2])
         self.init_exclusions = self.exclusions
         max_stresses = cp.ones(num_particles) * self.Material.tensile_strength #r value for each particle. Initial value: sigma_t (tensile strength)
-        #Edensity = []
+        Ustrain_history = []
+        peak_force = []
+        excluded = cp.zeros(num_particles, dtype=bool)
+        excluded[cp.asarray(self.exclusions)] = True
+        KE_max = 0
         KinE = []
         #iter_array = [] #to record the steps where quantities are recorded
         #KinE0 = self.Global_Energies(velocities)
@@ -888,12 +892,19 @@ class LatticeParticleMethod:
         for i in range(1, num_steps+1):        
             damaged_particles = cp.where(damage_i>0.995)[0]#,True,False)
             #self.exclusions = cp.append(self.exclusions,damaged_particles)
-            self.exclusions = np.unique(np.concatenate((self.exclusions, asnumpy(damaged_particles))))
-            mask_ = ~np.isin(self.pairlist0, self.exclusions)
-            self.mask_cp = cp.asarray(mask_.astype(float))
-            self.inclusions = np.where(np.isin(np.arange(self.init_positions.shape[0]),
-                                   self.exclusions), False, True)
-            self.inclusions_cp = cp.asarray(self.inclusions)
+            #!self.exclusions = np.unique(np.concatenate((self.exclusions, asnumpy(damaged_particles))))
+            #!mask_ = ~np.isin(self.pairlist0, self.exclusions)
+            #!self.mask_cp = cp.asarray(mask_.astype(float))
+            #!self.inclusions = np.where(np.isin(np.arange(self.init_positions.shape[0]),
+            #!                       self.exclusions), False, True)
+            newly = (damage_i > 0.995) & ~excluded
+            if bool(newly.any()):                                    # one tiny sync per step
+                excluded |= newly
+                self.mask_cp = (~excluded[self.pairlist0_cp]).astype(cp.float64)   # same result as np.isin, on GPU
+                self.inclusions_cp = ~excluded
+                self.inclusions = asnumpy(self.inclusions_cp)
+                self.exclusions = cp.where(excluded)[0]              # keep as a cupy index array during the run    
+            #!self.inclusions_cp = cp.asarray(self.inclusions)
             r0 = self.positions
             v0 = velocities
             KinE0=self.Global_Energies(v0) # here for prescribed velocity
@@ -910,6 +921,7 @@ class LatticeParticleMethod:
 
             Force_i[self.exclusions] = 0
             Forces[self.exclusions] = 0
+            peak_force.append(cp.max(Force_i,axis=0))
             velocities = v0 + (dt)*(-kwargs.get('damping_factor',0)*v0  + (Force_ext - Force_i)/self.mass)
             velocities[force_roi] = applied_velocity if np.isscalar(applied_velocity) else applied_velocity[force_roi] #! comment if doing force study
             velocities[outside] = 0
@@ -925,14 +937,17 @@ class LatticeParticleMethod:
             sigma_yield[self.exclusions] = 0
             damage_i, sigma_max_i = self.damage_evolution(sigma_yield, max_stresses, self.Material.tensile_strength, degradation_rate)
             max_stresses = cp.max(cp.stack([sigma_max_i,max_stresses]),axis=0)
+            Ed = 0.5 * self.SpringMatrix * (self.StrainMatrix)**2
+            Ustrain_history.append( np.nansum(Ed[self.inclusions_cp] ))
             self.max_stresses = max_stresses
             if (KinE_n<=KinE0):
                 velocities = v0*0 #! comment if doing force study
                 velocities[force_roi] = applied_velocity if np.isscalar(applied_velocity) else applied_velocity[force_roi] #! comment if doing force study
                 force_measurement.append(Force_i)
                 time_idx.append(i)
-                print ('current KE=',KinE_n)
-                print ('Ratio=',KinE_n/cp.max(cp.asarray(KinE)))
+                #print ('current KE=',KinE_n)
+                KE_max = max(KE_max, float(KinE_n))
+                print ('Ratio=',KinE_n/KE_max)#cp.max(cp.asarray(KinE)))
                 print ('velocities set to zero at t=',i)
             if np.logical_and((np.mod(i,at_every)==0),(damage_i > 0.99).any()):
                 print("Damage initiated at time={n}".format(n=i))
@@ -964,6 +979,8 @@ class LatticeParticleMethod:
                 lode_angle_hist.append(self.lode_angles)
                 print ('current time step={n}'.format(n=i))
 
+        self.peak_force_history = asnumpy(cp.asarray(peak_force))
+        self.Ustrain_history = asnumpy(cp.asarray(Ustrain_history))
         self.iter_array = iter_array
         self.sigma_history = sigma_history
         self.position_history = position_history
