@@ -335,7 +335,7 @@ class PointDistribution:
         tau = stats.tau(self.Sq_averaged,spectrum_type='sq',pad=pad,dim=self.ndim,q_max = q_threshold, pre_factor=pre_factor, rho = self.particledensity,weights_term = weights_term)
         return tau
     
-    def Dmean_from_q(self,factor=np.sqrt(3)/2,kmax=100):
+    def Dmean_from_q(self,factor=2/np.sqrt(3),kmax=100):
         """
         Calculate mean center-to-center distance of objects from structure factor S(q).
         """

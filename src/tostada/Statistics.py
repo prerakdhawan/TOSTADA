@@ -271,7 +271,7 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None,pre_factor=1,**kw
     tau = pre_factor * norm_prefactor * q_integral
     return tau
     
-def dmean_from_qpeak(array,factor=np.sqrt(3)/2):
+def dmean_from_qpeak(array,factor=2/np.sqrt(3)):
     """
     Estimate mean inter- pore/object distance `dmean` from characteristic peak in the reciprocal space.
     
@@ -283,7 +283,7 @@ def dmean_from_qpeak(array,factor=np.sqrt(3)/2):
 
     factor : float
         Factor by which the 2pi/q0 should be scaled to get dmean.
-        If the peak is at q0, factor = 1 represents system closer to square lattice and (sqrt(3)/2) closest to hexagonal lattice.
+        If the peak is at q0, factor = 1 represents system closer to square lattice and (2/sqrt(3)) closest to hexagonal lattice.
 
     Returns
     -------
@@ -293,10 +293,10 @@ def dmean_from_qpeak(array,factor=np.sqrt(3)/2):
     """
     array = array[(np.isnan(array)==False)[:,0]]
     max_value = np.max(array[:,1])
-    index = np.where(array[:,1]==max_value)[0]
+    index = np.argmax(array[:,1])
     q_peak = array[:,0][index]
     dmean = factor * (2*np.pi/q_peak)
-    return dmean
+    return float(dmean)
 
 def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_correction=True):
     r"""
