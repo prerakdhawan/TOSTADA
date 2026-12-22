@@ -40,14 +40,14 @@ class PhaseDistribution:
 
     ACF : ~numpy.ndarray
         Array of shape ``(ndim + 1, *image.shape)``. ``ACF[0]``, ``ACF[1]`` (and ``ACF[2]`` in 3D) are the distances along image axis 1,
-        axis 0 (and axis 2). The last entry ``ACF[-1]`` is the autocorrelation function :math:`C(\mathbf{h})` with :math:`\mathbf{h} = 0`
+        axis 0 (and axis 2). The last entry ``ACF[-1]`` is the autocovariance :math:`\chi(\mathbf{h})` with :math:`\mathbf{h} = 0`
         at the center. Will be set by :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`,
         see its documentation for details.
 
     Xq : ~numpy.ndarray
         Array of shape ``(ndim + 1, *image.shape)``. The first ``ndim`` entries correspond to the spatial frequencies along image axis 1,
-        axis 0, (and axis 2 if 3D), and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in pixel units
-        (zero frequency at the center due to ``fftshift``). Will be set by
+        axis 0, (and axis 2 if 3D), and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in physical units
+        (µm² in 2D, µm³ in 3D, zero frequency at the center due to ``fftshift``). Will be set by
         :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace`, see its documentation for details.
 
     Xq_averaged : ~numpy.ndarray
@@ -168,7 +168,7 @@ class PhaseDistribution:
     
     def compute_principal_ACF(self,**kwargs):
         r"""
-        Returns the autocorrelation along each axis of the image using the results of
+        Returns the autocovariance along each axis of the image using the results of
         :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`.
 
         Parameters
@@ -184,7 +184,7 @@ class PhaseDistribution:
             Array of shape ``(ndim, n, 2)``, where ``n = N - N//2`` and ``N`` is the number of pixels per axis.
             The sub-arrays are ordered by image axis: axis 1, axis 0 in 2D and axis 0, axis 1, axis 2 in 3D.
             The first column of each sub-array is the distance :math:`h_i` from the center in µm (``0, resolution, 2*resolution, ...``),
-            the second column is the autocorrelation value :math:`C(h_i)`.
+            the second column is the autocovariance :math:`\chi(h_i)`.
         """
         if not hasattr(self, 'ACF'):
             C = self.Autocovariance(**kwargs)
@@ -215,20 +215,18 @@ class PhaseDistribution:
     def zoom(self, Box):
         """
         Selects a given region from the phase distribution. Similar to the zoom function in
-        :class:`~tostada.PointDistribution.PointDistribution`.
+        :class:`~tostada.PointDistribution.PointDistribution`, but only rectangular (cuboidal in 3D) regions are possible.
 
         Parameters
         ----------
         Box : list of list of float
-            If ``shape == 'rect'``, allowed input is ``[[xmin,xmax], [ymin,ymax], [zmin,zmax]]`` where ``xmin,xmax, ...`` etc.
-            are the coordinates of the bounding box. If 2D, providing just ``xy`` is sufficient. If ``shape == 'circ'``,
-            allowed input is ``[[x0,y0,z0],[R]]`` where ``[x0,y0,z0]`` are center coordinates
-            and ``R`` is the radius of the bounding circle. If 2D, providing ``x0,y0`` for center coordinates is sufficient.
+            ``[[xmin,xmax], [ymin,ymax]]`` in 2D and ``[[xmin,xmax], [ymin,ymax], [zmin,zmax]]`` in 3D, in µm from the image corner.
+            ``x`` runs along image axis 0, ``y`` along axis 1 and ``z`` along axis 2.
 
         Returns
         -------
         PhaseDistribution
-            The M particles inside the newBoxSize with the same diameter.
+            The selected region as a new phase distribution with the same ``resolution``.
         """
         #TODO: shape? maybe old docs? should I renew them?
         xmin,xmax = Box[0]
@@ -245,9 +243,25 @@ class PhaseDistribution:
 
     def RealSpaceCorrelations(self,**kwargs):
         """
-        Computes the autocorrelation function. Wrapper for :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`.
-        Identical to :meth:`~tostada.PointDistribution.PointDistribution.RealSpaceCorrelations` in
-        :class:`~tostada.PointDistribution.PointDistribution`.
+        Computes the autocovariance function. Wrapper for :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`.
+        Counterpart of :meth:`~tostada.PointDistribution.PointDistribution.RealSpaceCorrelations`,
+        which computes the pair correlation function instead.
+
+        Parameters
+        ----------
+        **kwargs
+            - ``dr`` (float, default: ``np.sqrt(2)*self.resolution``): Bin width of the angular average.
+
+            - ``subtract_mean`` (bool, default: ``True``): Passed to Autocovariance. Only used if ``self.ACF`` is not computed yet.
+
+        Returns
+        -------
+        ACF : ~numpy.ndarray
+            Array of shape ``(ndim + 1, *image.shape)``, see :meth:`Autocovariance`.
+
+        ACF_averaged : ~numpy.ndarray
+            Array of shape ``(n_bins, 2)``. First column: distance r, second column: angular average of the autocovariance.
+            Empty bins are ``NaN``.
         """
         dr = kwargs.get('dr',None)
         dr = np.sqrt(2)*self.resolution if dr is None else dr
@@ -279,7 +293,7 @@ class PhaseDistribution:
         Returns
         -------
         tuple
-            - :class:`~numpy.ndarray`: Array of shape ``(ndim+1, *image.shape)``. The first ``ndim`` entries correspond to the spatial frequencies along image axis 1, axis 0, (and axis 2 if 3D), and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in pixel units (zero frequency at the center due to ``fftshift``).
+            - :class:`~numpy.ndarray`: Array of shape ``(ndim+1, *image.shape)``. The first ``ndim`` entries correspond to the spatial frequencies along image axis 1, axis 0, (and axis 2 if 3D), and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in µm² (2D) or µm³ (3D), with zero frequency at the center due to ``fftshift``.
 
             - :class:`~numpy.ndarray`: Array of shape ``(n_bins, 2)`` where ``[:,0]`` is the wave number :math:`|\mathbf{k}|` and ``[:,1]`` is the angular-averaged quantity.
         """
@@ -497,12 +511,12 @@ class PhaseDistribution:
 
             X(\mathbf{k}) = \frac{\left| \sum_{\mathbf{r}} w(\mathbf{r})\,
             \left( I(\mathbf{r}) - \phi \right) e^{-i \mathbf{k} \cdot \mathbf{r}} \right|^2}
-            {\sum_{\mathbf{r}} w(\mathbf{r})^2} \cdot \begin{cases}
+            {\sum_{\mathbf{r}} w(\mathbf{r})^2} \, \Delta^d \cdot \begin{cases}
                 1, & \text{if form\_factor is False} \\
                 \prod_\alpha \mathrm{sinc}^2(k_\alpha \Delta / 2\pi), & \text{else}
             \end{cases}
 
-        where :math:`w(\mathbf{r})` is the window function and :math:`\phi` is the volume fraction of the phase.
+        where :math:`w(\mathbf{r})` is the window function, :math:`\phi` is the volume fraction of the phase and :math:`\Delta` is ``self.resolution``.
 
         Parameters
         ----------
@@ -526,7 +540,7 @@ class PhaseDistribution:
         Xqdata : ~numpy.ndarray
             Array of shape ``(ndim+1, *image.shape)``.
             The first ``ndim`` entries correspond to the spatial frequencies along image axis 1, axis 0, (and axis 2 if 3D),
-            and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in pixel units
+            and the last entry corresponds to the spectral density :math:`X(\mathbf{k})` in µm² (2D) or µm³ (3D)
             (zero frequency at the center due to ``fftshift``).
         """
         mask = np.ones(self.BoxSize) if window is None else filters.window(('tukey',alpha), self.BoxSize) 
@@ -709,13 +723,13 @@ class PhaseDistribution:
 
         .. math::
 
-                \tau = \Delta^{d}\,\Omega_d \int_{q_\mathrm{min}}^{q_\mathrm{max}} X(q)^2\, q^{d-1}\, \mathrm{d}q
+                \tau = \frac{\Omega_d}{(2 \pi D)^d} \int_{q_\mathrm{min}}^{q_\mathrm{max}} \left( \frac{X(q)}{\phi (1 - \phi)} \right)^2 q^{d-1}\, \mathrm{d}q
 
-        Here, :math:`X(q)` is the angular-averaged spectral density (pixel units), :math:`d` the dimension,
-        :math:`\Omega_d` the surface of the unit sphere (:math:`2\pi` in 2D, :math:`4\pi` in 3D)
-        and :math:`\Delta` the pixel size (``resolution``). :math:`\tau` will be computed using :func:`~tostada.Statistics.tau`,
-        see its documentation for details. :math:`X(q)` has no baseline, so :math:`\tau` does not vanish for disordered systems
-        and is only comparable for the same ``volumefraction``, ``resolution``, ``pad`` and ``q_threshold``.
+        Here, :math:`X(q)` is the angular-averaged spectral density, :math:`\phi` the volume fraction, :math:`d` the dimension
+        and :math:`\Omega_d` the surface of the unit sphere (:math:`2\pi` in 2D, :math:`4\pi` in 3D).
+        :math:`\tau` will be computed using :func:`~tostada.Statistics.tau`, see its documentation for details.
+        :math:`X(q)` has no baseline, so :math:`\tau` does not vanish for disordered systems
+        and is only comparable for the same ``volumefraction``, ``resolution``, ``pad``, ``q_threshold`` and ``D``.
         Note: ``self.Xq_averaged`` will be computed via :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace` with its
         default parameters if it does not exist.
 
@@ -729,10 +743,10 @@ class PhaseDistribution:
             Number of leading :math:`q` bins that are skipped, i.e. the points closest to :math:`q = 0`.
 
         D : float, default: None
-            Characteristic length (in µm). Decides the normalization for tau.
+            Characteristic length (in µm), required, e.g. from :meth:`Dmean_from_q`. Decides the normalization for tau.
 
         **kwargs
-            - ``pre_factor`` (float, default: ``resolution**ndim``): Prefactor :math:`\Delta^d`, passed to :func:`~tostada.Statistics.tau`.
+            - ``pre_factor`` (float, default: ``1.0``): Constant factor multiplied onto the result, passed to :func:`~tostada.Statistics.tau`.
 
         Returns
         -------
