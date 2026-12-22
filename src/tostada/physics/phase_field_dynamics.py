@@ -306,7 +306,13 @@ class PhaseField:
             xi = cp.random.standard_normal(psi.shape, dtype=psi.dtype)
             pref = np.sqrt(2.0 * self.D * noise_amp / (dt * self.resolution ** self.ndim))
             rhs = rhs + dt * k * rfftn(pref * xi)
-        return rhs / self._denom
+        out = rhs / self._denom 
+        rev = (-cp.arange(self.N)) % self.N 
+        for j in ((0, -1) if self.N % 2 == 0 else (0,)):
+            P = out[..., j]
+            Pm = P[rev] if self.ndim == 2 else P[rev][:, rev]
+            out[..., j] = 0.5 * (P + cp.conj(Pm))
+        return out
 
     @staticmethod
     def KS_damped_spectral(psi, kx, ky, nu, kappa, lam, alpha=0.0):
@@ -451,7 +457,7 @@ class PhaseField:
     
 
     # solver function with performance tracking
-    def solve(self, additional_mufunc=None, additional_func=None,compute_hyperuniformity=True,target_dmean = None, *args,**kwargs): 
+    def solve(self, additional_mufunc=None, additional_func=None,compute_hyperuniformity=False,target_dmean = None, *args,**kwargs): 
         """
         Time-evolution for the Phase field. Returns a :class:`tostada.PhaseDistribution <tostada.PhaseDistribution.PhaseDistribution>` object.
         """

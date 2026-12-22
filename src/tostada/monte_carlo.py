@@ -436,7 +436,7 @@ class MonteCarlo:
             if s <= n_equil:
                 if adapt:
                     step = step * (1.1 if acc > target_acceptance else 0.9)
-                    step = min(step, 0.5 * float(np.min(self.L)))
+                    step = np.minimum(step, np.where(self.L > 0, 0.5 * self.L, np.inf))
             else:
                 self.energies.append(self.E)
                 if stride and np.mod(s - n_equil, stride) == 0:
