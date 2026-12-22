@@ -60,40 +60,84 @@ def irfftn(x, shape):
  
 class PhaseField:
     """
-    Time evolve a :class:`tostada.PhaseDistribution <tostada.PhaseDistribution.PhaseDistribution>` in 2D/3D with GPU acceleration (CuPy) using phase field theory. 
-    The phase evolution occurs with thermodynamic, symmetry and other considerations imposed via an appropriate free-energy for a given morphology.
-    The :class:`~tostada.PhaseDistribution.PhaseDistribution` modelled here can be interpretted as a spatially inhomogeneous field that, when optimized via a free-energy minimization protocol, 
-    exhibits several spatial localized maximas, each of which can be identified as the average location of atoms/particles. 
-    Such a phase evolution has been widely used to study grain boundary dynamics, crystal nucleation, crystal growth, glass formation, crack propagation and etc.      
-    
+    Time evolve a :class:`~tostada.PhaseDistribution.PhaseDistribution` in 2D/3D with GPU acceleration (CuPy) using phase field theory.
+    The phase evolution occurs with thermodynamic, symmetry
+    and other considerations imposed via an appropriate free energy for a given morphology.
+    The :class:`~tostada.PhaseDistribution.PhaseDistribution` modelled here can be interpreted as a spatially inhomogeneous field that,
+    when optimized via a free-energy minimization protocol, exhibits several spatially localized maxima,
+    each of which can be identified as the average location of atoms/particles.
+    Such a phase evolution has been widely used to study grain boundary dynamics, crystal nucleation, crystal growth, glass formation,
+    crack propagation, etc.
+
     Parameters
     ----------
-
     model : str
-        The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms 
-        can be added so long as the gradients w.r.t phase distribution (or the Chemical Potential) are analytic.
-        Current available options are `cahn_hilliard`,`swift_hohenberg`,`ks_damped`,`pfc_hex`,`pfc_bcc`,`pfc_fcc`,`pfc_square`,`pfc_cubic`
-    N : int, optional
-        Number of pixels in each dimension. Default: 64.
-    p : float, optional
-        Volume-fraction control, where solid fraction = 0.5 - p/2. For p = 0.14, solid fraction = 0.43. Default: 0.14
-    D : float, optional
-        Mobility or diffusion coefficient. Default: 1.0. A larger value implies faster simulation. For convergence, reduce dt appropriately.
-    num_iter : int, optional 
-        Number of time-stepping iterations. Default: 5000.
-    dt : float, optional 
-        Time step size. Default: 0.001.
-    frame_iter : int, optional 
-        Interval for saving, evaluating spectral density and plotting frames Default: 50. 
+        The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization,
+        perturbative terms can be added so long as the gradients w.r.t. phase distribution (or the chemical potential) are analytic.
+        Current available options are:
+
+        - ``'cahn_hilliard'``: phase separation, see :meth:`mu_Cahn_Hilliard`.
+        - ``'swift_hohenberg'``: stripes or dots, not mass-conserving, see :meth:`mu_Swift_Hohenberg`.
+        - ``'pfc_hex'``, ``'pfc_bcc'``: phase-field crystal, mass-conserving, see :meth:`mu_Swift_Hohenberg`.
+        - ``'pfc_square'``: two-mode PFC for square lattices (``'euler'`` only in 2D), see :meth:`mu_PFC_square_spectral`.
+        - ``'ks_damped'``: damped Kuramoto-Sivashinsky, only ``'euler'`` and 2D, see :meth:`KS_damped_spectral`.
+        - ``'xpfc'``: PFC with a custom correlation function, only ``'semi_implicit'``, see :meth:`correlation`.
+
+    N : int, default: 64
+        Number of pixels in each dimension.
+
+    p : float, default: 0.14
+        Mean value of the initial field created by :meth:`initialize_lattice_2`.
+        For :meth:`initialize_lattice`, it controls the volume fraction, where solid fraction = 0.5 - p/2.
+
+    D : float, default: 1.0
+        Mobility or diffusion coefficient. A larger value implies faster simulation. For convergence, reduce ``dt`` appropriately.
+
+    num_iter : int, default: 5000
+        Number of time-stepping iterations.
+
+    dt : float, default: 0.001
+        Time step size. For ``scheme='euler'``, keep this small for stability, ``'semi_implicit'`` allows larger values.
+        Note that different chemical potentials require different ``dt``, as the stiffness of the PDE is different for each case.
+
+    frame_iter : int, default: 50
+        Interval for evaluating spectral density and plotting frames, the state is saved every ``10 * frame_iter`` iterations.
         For 3D, keep this large as these are expensive evaluations and are only needed in few time steps.
-    is_3D : bool, optional
-        Is the phase distribution in 3D or 2D. Default: False (ndim=2D)
-    resolution : float, optional
-        Resolution of each pixel in microns. Default: 0.01 microns
-    seed : int, optional, optional
-        Seed for the random initialization. Change for different outcomes.
-    initial_state : ndarray, optional
-        Initialized state. If None, creates a random one with self.seed
+
+    is_3D : bool, default: False
+        Is the phase distribution in 3D or 2D.
+
+    resolution : float, default: 0.01
+        Resolution of each pixel in microns. ``'semi_implicit'`` uses it for the wave numbers.
+        With ``'euler'``, the Laplacian is taken per pixel,
+        only the derivatives inside ``'pfc_square'`` and ``'ks_damped'`` use the units of ``kx`` and ``ky``.
+
+    seed : int, optional
+        Seed for :meth:`initialize_lattice`, it has no effect on :meth:`solve`. If ``None``, defaults to 12.
+
+    initial_state : ~numpy.ndarray, optional
+        Initialized state of shape ``(N, N)`` or ``(N, N, N)``. If ``None``, :meth:`initialize_lattice_2` creates a random one.
+
+    scheme : str, default: 'euler'
+        Time-stepping scheme to use. Options are ``'euler'`` for forward Euler (see :meth:`forward_euler`)
+        or ``'semi_implicit'`` for the semi-implicit spectral scheme (see :meth:`semi_implicit_step`).
+
+    Attributes
+    ----------
+    ndim : int
+        Dimensionality of the phase field, 2 or 3.
+
+    final_state : ~tostada.PhaseDistribution.PhaseDistribution
+        Evolved phase field, normalized to ``[0, 1]``. Set by :meth:`solve`.
+
+    mean_psi_history : ~numpy.ndarray
+        Mean value of the normalized field (solid fraction) at every ``frame_iter`` iterations. Set by :meth:`solve`.
+
+    hyperuniformity_hist : ~numpy.ndarray
+        Hyperuniformity index ``H`` over time. Only set if ``compute_hyperuniformity`` is ``True``.
+
+    feature_hist : ~numpy.ndarray
+        Mean feature size ``Dmean`` over time. Only set if ``compute_hyperuniformity`` is ``True``.
     """
     def __init__(
         self,
@@ -144,22 +188,36 @@ class PhaseField:
 
     @staticmethod
     def mu_Cahn_Hilliard(psi: cp.ndarray, gamma: float, a: float = -1.0, b: float = 1.0): 
-        """
-        Chemical potential for solve the Cahn-Hilliard (CH) equation. With an unstable random distribution of concentration field c(r) for a particular
-        volume fraction as an initial guess, the system evolves in a manner that minimizes the surface energy. 
-        Depending on the initial conditions and the volume fraction, different two-phase distributions like nucleation and spinodal decomposition can be obtained.
-        Final result is a phase distribution (:class:`tostada.PhaseDistribution <tostada.PhaseDistribution.PhaseDistribution>` object).
+        r"""
+        Chemical potential for solving the Cahn-Hilliard (CH) equation :math:`\frac{\partial \psi}{\partial t} = D \nabla^2 \mu`, given by
+
+        .. math::
+
+            \mu = b \psi^3 + a \psi - \frac{1}{4} - \gamma \nabla^2 \psi
+
+        With an unstable random distribution of concentration field :math:`\psi(\mathbf{r})` for a particular volume fraction
+        as an initial guess, the system evolves in a manner that minimizes the surface energy.
+        Depending on the initial conditions and the volume fraction,
+        different two-phase distributions like nucleation and spinodal decomposition can be obtained.
 
         Parameters
         ----------
-        psi : cupy ndarray
-            Phase field as a 2D/3D cupy array
+        psi : cupy.ndarray
+            Array of shape ``(N, N)`` for 2D or ``(N, N, N)`` for 3D representing the phase field.
+
         gamma : float
-            Controls the spatial width of the transition regions between different phases. 
-        a : float, optional
-            Parameter controlling the quadratic term in the double-well potential of the local free energy. Default : -1.0
-        b : float, optional
-            Parameter controlling the 4th order term in the double-well potential of the local free energy. Default : +1.0
+            Controls the spatial width of the transition regions between different phases.
+
+        a : float, default: -1.0
+            Parameter controlling the quadratic term in the double-well potential of the local free energy.
+
+        b : float, default: 1.0
+            Parameter controlling the 4th order term in the double-well potential of the local free energy.
+
+        Returns
+        -------
+        cupy.ndarray
+            Negative chemical potential :math:`-\mu`, same shape as ``psi``.
         """
         lap_c = laplace(input=psi, mode="wrap")
         mu = b * (psi**3) + a*psi - (1/4)-(gamma * lap_c)
@@ -167,19 +225,38 @@ class PhaseField:
     
     @staticmethod
     def mu_Swift_Hohenberg(psi: cp.ndarray,r: float, q0 : float = 1): 
-        """
-        Chemical potential for solving Swift-Hohenberg equation. When free energy is chosen for Swift-Hohenberg, the field is evolved using this mu. 
-        Please note : since the free-energy for Swift-Hohenberg and for a phase-field crystal (PFC) are identical, the chemical potential for both cases are the same.
-        Only difference is that PFC is mass-conserving (mean value of psi remains unchanged over time) and so laplacian of mu is time evolved.
+        r"""
+        Chemical potential for solving the Swift-Hohenberg (SH) equation :math:`\frac{\partial \psi}{\partial t} = -D \mu`, given by
+
+        .. math::
+
+            \mu = r \psi + (q_0^2 + \nabla^2)^2 \psi + \psi^3
+
+        When free energy is chosen for Swift-Hohenberg, the field is evolved using this :math:`\mu`.
+        Since the free energy for Swift-Hohenberg and for a phase-field crystal (PFC) are identical,
+        the chemical potential for both cases is the same.
+        The only difference is that PFC is mass-conserving (mean value of ``psi`` remains unchanged over time),
+        and so the Laplacian of :math:`\mu` is time evolved: :math:`\frac{\partial \psi}{\partial t} = D \nabla^2 \mu`.
+
+        ``'pfc_hex'`` and ``'pfc_bcc'`` both use this potential and are identical.
+        The crystal structure results from the dimension ``self.is_3D``, :math:`r` and the mean value ``self.p`` of the field.
 
         Parameters
         ----------
-        psi : cupy ndarray
-            Phase field as a 2D/3D cupy array
+        psi : cupy.ndarray
+            Array of shape ``(N, N)`` for 2D or ``(N, N, N)`` for 3D representing the phase field.
+
         r : float
-            Effective Temperature control parameter. Acts similar to E/kT term. Controls order vs disorder.
-        q0 : float, optional
-            Charateristic spatial frequency. Controls the characteristic length scale of the domain (q0 = 2pi/Dmean).
+            Effective temperature control parameter. Acts similar to an :math:`E/kT` term. Controls order vs disorder.
+
+        q0 : float, default: 1.0
+            Characteristic spatial frequency. Controls the characteristic length scale of the domain
+            (:math:`q_0 = 2\pi / D_\mathrm{mean}`, with :math:`D_\mathrm{mean}` in pixels).
+
+        Returns
+        -------
+        cupy.ndarray
+            Negative chemical potential :math:`-\mu`, same shape as ``psi``.
         """
         lap_c = laplace(psi, mode="wrap")
         lap2_c = laplace(lap_c, mode="wrap")
@@ -190,7 +267,7 @@ class PhaseField:
     def mu_PFC_square(psi: cp.ndarray,r: float): 
         """
         Todo : Failed in testing. Recheck the expressions.
-        Current expressions only evaluated for q0=1
+        Current expressions only evaluated for q0=1.
         """
         lap_c = laplace(psi, mode="wrap")
         lap2_c = laplace(lap_c, mode="wrap") #k4 term
@@ -200,8 +277,41 @@ class PhaseField:
     
     @staticmethod
     def mu_PFC_square_spectral(psi, kx, ky, eps, r, q1=1.0, q2=cp.sqrt(2) ):
-        """
-        Semi-spectral chemical potential for square lattice.
+        r"""
+        Semi-spectral chemical potential for the two-mode PFC equation, which forms square lattices.
+        The field evolves with :math:`\frac{\partial \psi}{\partial t} = D \nabla^2 \mu`, where :math:`\mu` is given by
+
+        .. math::
+
+            \mu = \mathcal{F}^{-1} \left[ \left( (q_1^2 - k^2)^2 ((q_2^2 - k^2)^2 + r) + \epsilon \right) \hat{\psi} \right] + \psi^3
+
+        Parameters
+        ----------
+        psi : cupy.ndarray
+            Array of shape ``(N, N)`` representing the phase field (2D only).
+
+        kx : cupy.ndarray
+            Wave numbers in x-direction, same shape as ``psi``, in FFT order (``2 * pi * fftfreq(N, d)``).
+
+        ky : cupy.ndarray
+            Wave numbers in y-direction, same shape as ``psi``, in FFT order.
+
+        eps : float
+            Quench depth, acts as effective temperature. Negative values lead to pattern formation.
+
+        r : float
+            Penalty for the second wave number ``q2``. For ``0``, both wave numbers are favored equally.
+
+        q1 : float, default: 1.0
+            First preferred wave number, in the same units as ``kx`` and ``ky``.
+
+        q2 : float, default: sqrt(2)
+            Second preferred wave number. Use :math:`\sqrt{2} q_1` for a square lattice, the default does not adapt to ``q1``.
+
+        Returns
+        -------
+        cupy.ndarray
+            Negative chemical potential :math:`-\mu`, same shape as ``psi``.
         """
         psi_hat = cp.fft.fftn(psi)
         k2 = kx**2 + ky**2
@@ -214,7 +324,7 @@ class PhaseField:
     @staticmethod
     def mu_PFC_fcc(psi: cp.ndarray,r: float,q0: float = 1,*args): 
         """
-        Todo : NOT finished. Implement the correct expression. 
+        Todo : NOT finished. Implement the correct expression.
         """
         lap_c = laplace(psi, mode="wrap")
         lap2_c = laplace(lap_c, mode="wrap")
@@ -223,11 +333,36 @@ class PhaseField:
 
     @staticmethod
     def kernel_multimode(q, peaks, eps=-0.15, R=0.05):
-        """
-        Polynomial multi-mode kernel.
-            1 - Chat(k) = prod_j [ (q_j^2 - k^2)^2 + R_j ] + eps      (R_1 = 0)
-        Degenerate minima at every q_j. eps < 0 is the quench depth; R > 0
-        penalises the higher modes relative to the first, which is what decides square vs triangular.
+        r"""
+        Polynomial multi-mode kernel in Fourier space. Its maxima define the preferred wave numbers of the pattern.
+
+        .. math::
+
+            1 - \hat{C}(q) = \prod_j \left[ (k_j^2 - k^2)^2 + R_j \right] + \epsilon,
+            \qquad k = \frac{q}{q_0}, \quad k_j = \frac{q_j}{q_0}, \quad R_0 = 0
+
+        For :math:`R = 0`, :math:`1 - \hat{C}` has degenerate minima at every :math:`q_j`. :math:`\epsilon < 0` is the quench depth.
+        :math:`R > 0` penalises the higher modes relative to the first, which influences whether squares or triangles form.
+
+        Parameters
+        ----------
+        q : float or ndarray
+            Wave number(s) :math:`q = |\mathbf{q}|` at which to evaluate the kernel.
+
+        peaks : list of float
+            Preferred wave numbers :math:`q_j`. The first one is the reference, every other is relative to it.
+
+        eps : float, default: -0.15
+            Quench depth (effective temperature). For a pattern-forming system, ``eps`` has to be negative.
+
+        R : float or list of float, default: 0.05
+            Penalty for the higher modes relative to the first. A scalar acts on every higher peak, while a list acts individually
+            on each peak and has to be of the same length as ``peaks``. The entry for the first peak is ignored.
+
+        Returns
+        -------
+        float or ndarray
+            Kernel :math:`\hat{C}(q)`, same shape as ``q``.
         """
         R = np.atleast_1d(R).astype(float)
         if R.size == 1:
@@ -240,10 +375,33 @@ class PhaseField:
  
     @staticmethod
     def correlation(Cfunc, **params):
-        """
-        Wrap a direct correlation function C(k) for the `kernel=`.
-        The free energy carries -(1/2) n (C * n), so C enters mu with a minus sign: L(k) = 1 - C(k). 
-        ! This wrapper applies a negative sign due to the convention of chemical potential, so a kernel is always passed as the physical C(k).
+        r"""
+        Wrap a direct correlation function :math:`C(k)` for the ``kernel=`` argument of :meth:`solve`.
+
+        The free energy carries :math:`-\frac{1}{2} \psi (C * \psi)`, so :math:`C` enters :math:`\mu` with a minus sign:
+
+        .. math::
+
+            L(k) = 1 - C(k)
+
+        This holds for ``model='xpfc'``, for other models :math:`-C(k)` is added to their linear part.
+        The kernel is only used with ``scheme='semi_implicit'``.
+
+        This wrapper applies a negative sign due to the convention of chemical potential,
+        so a kernel is always passed as the physical :math:`C(k)`.
+
+        Parameters
+        ----------
+        Cfunc : callable
+            Direct correlation function, called as ``Cfunc(q, **params)``, where ``q`` holds the wave numbers :math:`|\mathbf{q}|`.
+
+        **params
+            Keyword arguments passed on to ``Cfunc``.
+
+        Returns
+        -------
+        callable
+            Function ``kernel(q)`` that returns ``-Cfunc(q, **params)``.
         """
         return lambda q, q_vec: -Cfunc(q, **params)
  
@@ -277,10 +435,56 @@ class PhaseField:
             return -eta * psi**2 + b * psi**3
  
     def semi_implicit_step(self, psi_hat, dt, noise_amp=0.0, additional_mufunc=None, additional_func=None,**kw):
-        """
-        One step of  dn/dt = -D lap(mu) + eta  (conserved).
+        r"""
+        One step of :math:`\partial_t \psi = D \nabla^2 \mu + \eta` (conserved).
         Linear stiff part implicit, nonlinearity explicit:
-            n_hat^{t+1} = [ n_hat^t - dt*D*k^2*FFT(Nl) + noise ] / [ 1 + dt*D*k^2*Lhat(k) ]
+
+        .. math::
+
+            \hat{\psi}^{t+1} = \frac{\hat{\psi}^t - \Delta t D k^2 \mathcal{F}[\mathcal{N}(\psi^t)] + \mathrm{noise}}{1 + \Delta t D k^2 \hat{L}(k)}
+
+        where :math:`\hat{L}` is the linear and :math:`\mathcal{N}` the nonlinear part of :math:`\mu`.
+        For ``'swift_hohenberg'``, which is not conserved, :math:`k^2` is replaced by :math:`1`.
+
+        Parameters
+        ----------
+        psi_hat : cupy.ndarray
+            Real FFT of the phase field, of shape ``(N, N//2+1)`` in 2D or ``(N, N, N//2+1)`` in 3D.
+
+        dt : float
+            Time step for each time iteration. Larger values than with :meth:`forward_euler` are stable,
+            but too large values still diverge.
+            Note that different chemical potentials require different ``dt``, as the stiffness of the PDE is different for each case.
+
+        noise_amp : float, default: 0.0
+            Amplitude of the noise term. No noise is added for ``0``.
+
+        additional_mufunc : list, default: None
+            Perturbation arranged as ``[function, argument1, argument2, ...]``. Its output is subtracted from :math:`\mathcal{N}`.
+
+        additional_func : list, default: None
+            Perturbation to the general expression, arranged like ``additional_mufunc``. Its output is added to the time derivative.
+
+        **kw
+            Parameters of the chosen model:
+
+            - ``'cahn_hilliard'``: ``gamma`` (default ``1.0``), ``a`` (default ``-1.0``), ``b`` (default ``1.0``).
+            - ``'swift_hohenberg'``, ``'pfc_hex'``, ``'pfc_bcc'``: ``q0``, ``r`` (default ``-0.25``).
+            - ``'pfc_square'``: ``q1``, ``q2`` (default ``sqrt(2) * q1``), ``eps`` (default ``-0.15``), ``R`` (default ``0.05``).
+            - ``'xpfc'``: ``kernel`` (see :meth:`correlation`), ``eta`` (default ``0.5``), ``chi`` (default ``1/3``).
+
+            The other models also accept ``kernel``, which is added to :math:`\hat{L}`,
+            as well as ``eta`` (default ``0.0``) and ``chi`` (default ``1.0``), with :math:`\mathcal{N}(\psi) = -\eta \psi^2 + \chi \psi^3`.
+
+        Returns
+        -------
+        cupy.ndarray
+            Real FFT of the phase field after one time step, same shape as ``psi_hat``.
+
+        Raises
+        ------
+        ValueError
+            If there is no semi-implicit split for ``model`` (e.g. ``'ks_damped'``), or if ``'xpfc'`` is used without ``kernel``.
         """
         k2, k = self._spectral_grid()
         #!`swift_hohenberg` and `ks_damped` are NON-conserved in PFC_eqn (rhs = D*mu, no laplacian), everything else is
@@ -316,8 +520,42 @@ class PhaseField:
 
     @staticmethod
     def KS_damped_spectral(psi, kx, ky, nu, kappa, lam, alpha=0.0):
-        """
-        Computes the RHS of Damped/Undamped Kuramoto-Sivashinsky equation. NOTE : this is not a chemical potential model.
+        r"""
+        Computes the right-hand side of the damped Kuramoto-Sivashinsky equation.
+
+        .. math::
+
+            \partial_t \psi = -\alpha \psi - \nu \nabla^2 \psi - \kappa \nabla^4 \psi + \frac{\lambda}{2} |\nabla \psi|^2
+
+        Note that this is not a chemical potential model.
+
+        Parameters
+        ----------
+        psi : cupy.ndarray
+            Array of shape ``(N, N)`` representing the phase field (2D only).
+
+        kx : cupy.ndarray
+            Wave numbers in x-direction, same shape as ``psi``, in FFT order (``2 * pi * fftfreq(N, d)``).
+
+        ky : cupy.ndarray
+            Wave numbers in y-direction, same shape as ``psi``, in FFT order.
+
+        nu : float
+            Coefficient for the Laplacian term.
+
+        kappa : float
+            Coefficient for the biharmonic term.
+
+        lam : float
+            Coefficient for the nonlinear gradient term.
+
+        alpha : float, default: 0.0
+            Damping coefficient.
+
+        Returns
+        -------
+        cupy.ndarray
+            Right-hand side of the damped Kuramoto-Sivashinsky equation in real space.
         """
         psi_hat = cp.fft.fftn(psi)
 
@@ -338,19 +576,42 @@ class PhaseField:
 
     def chemical_potential(self,psi: cp.ndarray,additional_mufunc,*args,**kwargs):
         r"""
-        EFFECTIVE Chemical potential for the system. The term "effective" because not all models have a well-defined free energy functional. 
-        Since the time-evolution occurs through free-energy minimization, the effective chemical potential acts as gradients for the optimization (:math:`\mu = dF/d\psi`). 
-        Currently, the available models are `cahn_hilliard`,`swift_hohenberg`,`KS_damped`,`pfc_hex`,`pfc_square` and `pfc_bcc`. 
-        Perturbations to these models can be passed through custom `additional_mufunc` with its respective keyword arguments.
+        Effective chemical potential for the system.
+        The term "effective" is used because not all models have a well-defined free energy functional (:meth:`KS_damped_spectral`).
+        Since the time-evolution occurs through free-energy minimization,
+        the effective chemical potential acts as gradients for the optimization (:math:`\mu = -dF/d\psi`).
+        Currently, the available models are ``'cahn_hilliard'``, ``'swift_hohenberg'``, ``'ks_damped'``, ``'pfc_hex'``, ``'pfc_square'``
+        and ``'pfc_bcc'``. Perturbations to these models can be passed through a custom ``additional_mufunc``.
 
         Parameters
         ----------
-        psi : cupy ndarray
-            Phase field as a 2D/3D cupy array
+        psi : cupy.ndarray
+            Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D representing the phase field.
 
-        additional_mufunc : additional function, optional
-            Additional perturbative python function to base chemical potential. Arguments and keyword arguments can be passed through args and kwargs. Default : None 
+        additional_mufunc : callable or None
+            Perturbation to the base chemical potential, called as ``additional_mufunc(psi, **kwargs)``.
+            Its result is added to the output.
 
+        *args
+            Parameters of the model in the order listed below. Only for direct calls, :meth:`solve` needs keyword arguments.
+
+        **kwargs
+            Parameters of the chosen model, also passed to ``additional_mufunc``:
+
+            - ``'cahn_hilliard'``: ``gamma``, ``a`` (default ``-1.0``), ``b`` (default ``1.0``), see :meth:`mu_Cahn_Hilliard`.
+            - ``'swift_hohenberg'``, ``'pfc_hex'``, ``'pfc_bcc'``: ``r``, ``q0`` (default ``1``), see :meth:`mu_Swift_Hohenberg`.
+            - ``'pfc_square'``: ``kx``, ``ky``, ``eps``, ``r``, ``q1`` (default ``1.0``), ``q2`` (default ``sqrt(2)``), see :meth:`mu_PFC_square_spectral`.
+            - ``'ks_damped'``: ``kx``, ``ky``, ``nu``, ``kappa``, ``lam``, ``alpha`` (default ``0.0``), see :meth:`KS_damped_spectral`.
+
+        Returns
+        -------
+        cupy.ndarray
+            Effective chemical potential, same shape as ``psi``. For ``'ks_damped'``, this is :math:`\partial_t \psi` without the factor ``D``.
+
+        Raises
+        ------
+        ValueError
+            If ``model`` is none of the available models.
         """
         mu_functions = {
             'cahn_hilliard': self.mu_Cahn_Hilliard,
@@ -371,28 +632,44 @@ class PhaseField:
                 noise_std : float = 1.0, additional_func=None, 
                 additional_mufunc=None, *args, **kwargs):
         r"""
-        Phase field term (RHS) that gets time evolved. Different chemical potentials yield different morphologies in time. 
-        The generalized expression is given as :math:`d\phi/dt = D * laplacian(\mu) + laplacian(eta)` where eta(r) is the Gaussian white noise field with zero mean.
-        Perturbations to the chemical potential can be passed using `additional_mufunc` while perturbations to the general expression can be passed through `additional_func`.
+        Phase field term (RHS) that gets time evolved. Different chemical potentials yield different morphologies in time.
+        The generalized expression for the conserved models is given as
+
+        .. math::
+
+            \partial_t \psi = D \nabla^2 \mu + \nabla^2 \eta
+
+        where :math:`\eta(\mathbf{r})` is the Gaussian white noise field with zero mean.
+        For ``'swift_hohenberg'``, which is not conserved, :math:`D \nabla^2 \mu` is replaced by :math:`-D \mu`,
+        and for ``'ks_damped'`` by ``D`` times the output of :meth:`KS_damped_spectral`.
+        Perturbations to the chemical potential can be passed using ``additional_mufunc``,
+        while perturbations to the general expression can be passed through ``additional_func``.
 
         Parameters
         ----------
+        psi : cupy.ndarray
+            Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D representing the phase field.
 
-        psi : cupy ndarray
-            Phase field as a 2D/3D cupy array
-        
-        noise_amp : float
-            Amplitude of the noise term
-        
-        noise_std : float
-            Standard deviation of the noise term
+        noise_amp : float, default: 0
+            Amplitude of the noise term. No noise is added for ``0``.
 
-        additional_func : list
-            List of additional perturbative function and its arguments. The list must be arranged as [function_name, argument1, argument2, ...]. Default : None
+        noise_std : float, default: 1.0
+            The noise is drawn with standard deviation ``2 * noise_std`` and then multiplied by ``noise_amp``.
 
-        additional_mufunc : python function
-            Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through args and kwargs. Default : None 
+        additional_func : list, default: None
+            Perturbation arranged as ``[function, argument1, argument2, ...]``. ``function(psi, argument1, ...)`` is added to the RHS.
 
+        additional_mufunc : callable, default: None
+            Perturbation to the chemical potential, called as ``additional_mufunc(psi, **kwargs)``, see :meth:`chemical_potential`.
+
+        **kwargs
+            Parameters of the chosen model, passed on to :meth:`chemical_potential`, see its documentation for details
+            and valid arguments.
+
+        Returns
+        -------
+        cupy.ndarray
+            Time derivative :math:`\partial_t \psi`, same shape as ``psi``.
         """
         mu = self.chemical_potential(psi=psi,additional_mufunc=additional_mufunc, *args,**kwargs)
 
@@ -411,8 +688,15 @@ class PhaseField:
 
     # Initialize random data on a 3D lattice with specified volume fraction
     def initialize_lattice(self):
-        """
-        Initialization of the field.
+        r"""
+        Initialization of the field with a random binary lattice of ``-1`` and ``1``.
+        Each pixel is ``1`` with probability :math:`0.5 - p/2`, and ``-1`` with probability :math:`0.5 + p/2`,
+        where :math:`p` is ``self.p``. The random generator is seeded with ``self.seed``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D with values ``-1`` and ``1``.
         """
         rng = np.random.default_rng(seed=self.seed)
         c = rng.choice([-1, 1], np.ones([self.N]*self.ndim).shape, p=[0.5 + (self.p / 2), 0.5 - (self.p / 2)])
@@ -421,8 +705,20 @@ class PhaseField:
         return c
 
     def initialize_lattice_2(self, noise : float = 0.01):
-        """
-        Initialization of the field.
+        r"""
+        Initialization of the field with uniform noise around ``self.p``.
+        Used by :meth:`solve` if ``self.initial_state`` is ``None``.
+        Note that ``self.seed`` has no effect here, use ``np.random.seed`` for reproducible results.
+
+        Parameters
+        ----------
+        noise : float, default: 0.01
+            Amplitude of the noise, drawn uniformly from ``[-noise, noise]``.
+
+        Returns
+        -------
+        cupy.ndarray
+            Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D with mean value close to ``self.p``.
         """
         psi_i = cp.asarray(self.p+np.random.uniform(-noise,noise,[self.N]*self.ndim) )
         #c = rng.choice([-1, 1], np.ones([self.N]*self.ndim).shape, p=[0.5 + (self.p / 2), 0.5 - (self.p / 2)])
@@ -431,26 +727,38 @@ class PhaseField:
         return psi_i
 
     def forward_euler(self, x, func, dt, additional_mufunc=None, additional_func=None,*args,**kwargs):
-        """
+        r"""
         Forward time updates for the phase field.
+
+        .. math::
+
+            x^{t+1} = x^t + \Delta t \, \mathrm{func}(x^t)
 
         Parameters
         ----------
+        x : cupy.ndarray
+            Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D representing the phase field.
 
-        x : cupy array
+        func : callable
+            Function whose output needs to evolve in time. Example: :meth:`PFC_eqn`.
 
-        func : python function
-            Function whose output needs to evolve in time. Example: :meth:`self.PFC_eqn() <tostada.physics.phase_field_dynamics.PhaseField.PFC_eqn>`
-        
         dt : float
-            Time step for each time iteration. Keep this small for stability. 
-            NOTE: Different chemical potentials require different dt as the stiffness of the PDE is different for each case.
-        
-        additional_func : list
-            List of additional perturbative function to the `func` and its arguments. The list must be arranged as [function_name, argument1, argument2, ...]. Default : None
+            Time step for each time iteration. Keep this small for stability.
+            Note that different chemical potentials require different ``dt``, as the stiffness of the PDE is different for each case.
 
-        additional_mufunc : python function
-            Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through args and kwargs. Default : None 
+        additional_mufunc : callable, default: None
+            Perturbation to the chemical potential, passed on to ``func``.
+
+        additional_func : list, default: None
+            Perturbation arranged as ``[function, argument1, argument2, ...]``, passed on to ``func``.
+
+        *args, **kwargs
+            Passed on to ``func``, e.g. the model parameters for :meth:`PFC_eqn`.
+
+        Returns
+        -------
+        cupy.ndarray
+            Phase field after one time step, same shape as ``x``.
         """
         increment = func(x,additional_func=additional_func,additional_mufunc=additional_mufunc,*args,**kwargs) * dt
         return x + increment
@@ -458,8 +766,70 @@ class PhaseField:
 
     # solver function with performance tracking
     def solve(self, additional_mufunc=None, additional_func=None,compute_hyperuniformity=False,target_dmean = None, *args,**kwargs): 
-        """
-        Time-evolution for the Phase field. Returns a :class:`tostada.PhaseDistribution <tostada.PhaseDistribution.PhaseDistribution>` object.
+        r"""
+        Time-evolution of ``self.initial_state``
+        or the lattice initialized by :meth:`initialize_lattice_2` (if ``self.initial_state`` is ``None``).
+        The evolved :class:`~tostada.PhaseDistribution.PhaseDistribution` object is stored in ``self.final_state``.
+
+        Creates a directory ``Phasefield_gifs`` for the GIF and ``Phasefield_data`` for storing the simulation data.
+
+        Then it will run ``self.num_iter`` iterations to evolve the phase field in time, using either
+        the semi-implicit scheme (see :meth:`semi_implicit_step`) or the forward Euler scheme (see :meth:`forward_euler`),
+        depending on ``self.scheme``.
+
+        Every ``self.frame_iter`` iterations, the current state of the phase field is plotted,
+        and every ``10 * self.frame_iter`` iterations it is saved.
+
+        Parameters
+        ----------
+        additional_mufunc : callable or list, default: None
+            Perturbation to the chemical potential. A function for ``'euler'``,
+            a list ``[function, argument1, ...]`` for ``'semi_implicit'``.
+
+        additional_func : list, default: None
+            Perturbation arranged as ``[function, argument1, argument2, ...]``, passed on to the time-stepping function.
+
+        compute_hyperuniformity : bool, default: False
+            If ``True``, tracks :meth:`~tostada.PhaseDistribution.PhaseDistribution.Hyperuniformity_data` and
+            ``Dmean`` (:meth:`~tostada.PhaseDistribution.PhaseDistribution.Dmean_from_q`) after 100 iterations.
+
+        target_dmean : float, default: None
+            The solver terminates if ``Dmean > target_dmean``. Only used if ``compute_hyperuniformity`` is ``True``.
+
+        **kwargs
+            Model parameters. Names and defaults depend on ``self.scheme``.
+
+            For ``'euler'`` (see :meth:`chemical_potential`):
+
+            - ``'cahn_hilliard'``: ``gamma``, ``a`` (default ``-1.0``), ``b`` (default ``1.0``), see :meth:`mu_Cahn_Hilliard`.
+            - ``'swift_hohenberg'``, ``'pfc_hex'``, ``'pfc_bcc'``: ``r``, ``q0`` (default ``1``), see :meth:`mu_Swift_Hohenberg`.
+            - ``'pfc_square'``: ``kx``, ``ky``, ``eps``, ``r``, ``q1`` (default ``1.0``), ``q2`` (default ``sqrt(2)``), see :meth:`mu_PFC_square_spectral`.
+            - ``'ks_damped'``: ``kx``, ``ky``, ``nu``, ``kappa``, ``lam``, ``alpha`` (default ``0.0``), see :meth:`KS_damped_spectral`.
+
+            For ``'semi_implicit'`` (see :meth:`semi_implicit_step`):
+
+            - ``'cahn_hilliard'``: ``gamma`` (default ``1.0``), ``a`` (default ``-1.0``), ``b`` (default ``1.0``).
+            - ``'swift_hohenberg'``, ``'pfc_hex'``, ``'pfc_bcc'``: ``q0``, ``r`` (default ``-0.25``).
+            - ``'pfc_square'``: ``q1``, ``q2`` (default ``sqrt(2) * q1``), ``eps`` (default ``-0.15``), ``R`` (default ``0.05``), see :meth:`kernel_multimode`.
+            - ``'xpfc'``: ``kernel`` (see :meth:`correlation`), ``eta`` (default ``0.5``), ``chi`` (default ``1/3``).
+
+            Additionally:
+
+            - ``noise_amp`` (default ``0``): amplitude of the noise term, its scaling differs between the schemes.
+            - ``noise_std`` (default ``1.0``): only for ``'euler'``, see :meth:`PFC_eqn`.
+            - ``filestr``: suffix for the GIF name, only for ``'semi_implicit'``, see :meth:`animate`.
+
+        Returns
+        -------
+        None
+            The results are stored in ``self.final_state`` (normalized to ``[0, 1]``) and ``self.mean_psi_history``.
+            With ``compute_hyperuniformity``, also in ``self.feature_hist`` and ``self.hyperuniformity_hist``.
+
+        Examples
+        --------
+        >>> pf = PhaseField(model="cahn_hilliard", N=128, p=0.0, resolution=1.0, scheme="semi_implicit", dt=0.5, num_iter=200)
+        >>> pf.solve(gamma=1.0)
+        >>> distribution = pf.final_state
         """
         if (self.initial_state is None):
             psi_ = cp.asarray(self.initialize_lattice_2(noise=0.01))
@@ -561,7 +931,21 @@ class PhaseField:
     
     # Plot the evolution of phases and structure size
     def plot_evolution(self, times, hyperuniformity_hist, structure_size_hist):
-        """Plot the evolution of phase fractions and structure size"""
+        """
+        Plot the evolution of hyperuniformity and structure size and save it as ``Phasefield_data/evolution_plot.png``.
+        Only called by :meth:`solve` if ``compute_hyperuniformity`` is ``True``.
+
+        Parameters
+        ----------
+        times : list of float
+            Simulation times of the recorded values.
+
+        hyperuniformity_hist : numpy.ndarray
+            Hyperuniformity index ``H`` at each time in ``times``.
+
+        structure_size_hist : numpy.ndarray
+            Mean feature size ``Dmean`` at each time in ``times``.
+        """
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8))
         
         # Plot solid fraction
@@ -585,6 +969,23 @@ class PhaseField:
 
     # Plot multiple views of the 3D data
     def plot_lattice(self, c, ax, t, i) -> None:
+        """
+        Draws the current phase field and saves it to ``Phasefield_gifs/tmp/``.
+
+        Parameters
+        ----------
+        c : numpy.ndarray
+            Array of shape ``(N, N)`` in 2D or ``(N, N, N)`` in 3D representing the phase field. In 3D, only the middle slice is plotted.
+
+        ax : matplotlib.axes.Axes
+            Axes to plot on.
+
+        t : float
+            Current simulation time, shown in the plot.
+
+        i : int
+            Current iteration, used as file name of the frame.
+        """
         # Plot middle slice in XY plane
         #mid_z = int(c.shape[1]/2)
         if (self.is_3D):
@@ -636,7 +1037,14 @@ class PhaseField:
 
     def animate(self,filestr: str = '') -> None:
         """
-        Create animation from the images produced from self.solve().
+        In :meth:`solve`, the current phase field is saved as a PNG with :meth:`plot_lattice` at the start
+        and every ``self.frame_iter`` iterations.
+        This will create a GIF from the PNG images saved in ``Phasefield_gifs/tmp/``, and then delete this directory.
+
+        Parameters
+        ----------
+        filestr : str, optional
+            Additional string to append to the output GIF filename, by default ``''``.
         """
         path_in: str = "Phasefield_gifs/tmp/*.png"
         path_out: str = f"Phasefield_gifs/phase_evolution-{self.ndim}d-D={self.D:.3g}-p={self.p:.3g}_{self.model[0]}{filestr}.gif"

@@ -50,6 +50,7 @@ intersphinx_mapping = {
     "matplotlib": ("https://matplotlib.org/stable/", None),
     "jax": ("https://docs.jax.dev/en/latest/", None),
     "jaxopt": ("https://jaxopt.github.io/stable/", None),
+    "cupy": ("https://docs.cupy.dev/en/stable/", None)
 }
 
 # Auto API (deactivated, enable together with "autoapi.extension" above)
