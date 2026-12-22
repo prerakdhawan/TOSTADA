@@ -256,17 +256,16 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
     The last step uses the angular average. The integration runs from the first :math:`q` after skipping ``pad`` bins up to ``q_max``
     (exclusive).
 
-    For a two-phase system, :math:`\tau` is computed from the spectral density :math:`X(q)` (in pixel units) without subtracting a
-    reference:
+    For a two-phase medium, :math:`\tau` is computed from the spectral density :math:`X(q)` (in µm² in 2D, µm³ in 3D)
+    without subtracting a reference:
 
     .. math::
 
-        \tau = \Delta^{d}\,\Omega_d \int_{q_\mathrm{min}}^{q_\mathrm{max}} X(q)^2\, q^{d-1}\, \mathrm{d}q
+        \tau = \frac{\Omega_d}{(2 \pi D)^d} \int_{q_\mathrm{min}}^{q_\mathrm{max}} \left( \frac{X(q)}{\phi (1 - \phi)} \right)^2 q^{d-1}\, \mathrm{d}q
 
-    where :math:`\Delta` is the pixel size
-    (``pre_factor = resolution**ndim`` in :meth:`~tostada.PhaseDistribution.PhaseDistribution.translational_order_metric`).
+    where :math:`D` is a characteristic length and :math:`\phi` the volume fraction.
     Since :math:`X(q)` has no baseline like :math:`S(q) = 1`, :math:`\tau` does not vanish for disordered systems
-    and is only comparable for the same volume fraction, resolution, ``pad`` and ``q_max``.
+    and is only comparable for the same volume fraction, resolution, ``pad``, ``q_max`` and ``D``.
 
     Parameters
     ----------
@@ -293,8 +292,6 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
 
     pre_factor : float, default: 1
         Constant factor multiplied onto the result for both spectrum types.
-        ``PhaseDistribution`` passes :math:`\Delta^d` (``resolution**ndim``) to convert from pixel units,
-        for point distributions it stays ``1``.
 
     **kwargs
         Additional keyword arguments:
@@ -304,6 +301,10 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
         - ``weights_term`` (float, default: ``1.0``): baseline that is subtracted from :math:`S(q)`, so :math:`\tilde{h} = (S - w)/\rho` with :math:`w` = ``weights_term``. For unweighted points :math:`w = 1`. For weighted points ``PointDistribution`` passes the mean squared weight :math:`\langle |w_j|^2 \rangle`. Only used for ``'sq'``.
 
         - ``f_ref`` (float, default: ``1.0``): reference amplitude. The result is divided by ``f_ref**4``. Only used for ``'sq'``.
+
+        - ``D`` (float): characteristic length in µm, e.g. from :meth:`~tostada.PhaseDistribution.PhaseDistribution.Dmean_from_q`. **Required** for ``spectrum_type='xq'``, otherwise a ``ValueError`` is raised. Ignored for ``'sq'``.
+
+        - ``phi`` (float, default: ``None``): volume fraction. :math:`X(q)` is divided by :math:`\phi (1 - \phi)`. If ``None``, :math:`X(q)` is not normalized. Only used for ``'xq'``.
 
     Returns
     -------
@@ -648,8 +649,14 @@ def rho_analytic(h, param, option='gaussian'):
         Parameter controlling the shape of the correlation function. Its meaning depends on the chosen option.
 
     option : str, default: 'gaussian'
-        Type of correlation function. Valid options are: ``'gaussian'``, ``'hyperbolic'``, ``'cosine'``, ``'sinc'``, ``'exponential'``,
-        ``'stable'`` and ``'spherical'``.
+        Type of correlation function. Valid options are:
+
+        - ``'gaussian'``: ``exp(-param*h**2)``
+        - ``'hyperbolic'``: ``1/(1 + param*h)``
+        - ``'sinc'``: ``sin(x)/x`` with ``x = 2*pi*h/param``, i.e. ``param`` is the wavelength
+        - ``'exponential'``: ``exp(-param*h)``
+        - ``'stable'``: ``exp(-sqrt(param)*h)``
+        - ``'spherical'``: ``1 - 1.5*x + 0.5*x**3`` with ``x = param*h``, only meaningful for ``x <= 1``
 
     Returns
     -------
@@ -807,10 +814,10 @@ def yukawa_potential_hard(x, eps, R1, R2, kappa, r_c):
         Strength of the interaction.
 
     R1 : float
-        Diameter of particle 1.
+        Radius of particle 1.
 
     R2 : float
-        Diameter of particle 2.
+        Radius of particle 2.
 
     kappa : float
         Inverse screening length of the interaction. For long-range interactions, ``kappa`` should be small (``1/kappa`` is longer).
@@ -882,6 +889,11 @@ def inverse_power_potential(x, eps, sigma, n, r_c):
 
     r_c : float
         Critical length beyond which the distances are ignored.
+
+    Returns
+    -------
+    float or ~numpy.ndarray
+        Value of the inverse-power-law potential at distance ``x``, same shape as ``x``.
     """
     x = np.asarray(x, dtype=float)
     u = eps * np.power(sigma / np.where(x > 0, x, 1e-12), n)
@@ -904,6 +916,11 @@ def wca_potential(x, eps, sigma):
 
     sigma : float
         Length scale of the interaction, typically the particle diameter.
+
+    Returns
+    -------
+    float or ~numpy.ndarray
+        Value of the WCA potential at distance ``x``, same shape as ``x``.
     """
     x = np.asarray(x, dtype=float)
     r_c = 2.0 ** (1.0 / 6.0) * sigma
@@ -927,6 +944,11 @@ def hertzian_potential(x, eps, sigma):
 
     sigma : float
         Contact distance, i.e. the sum of the two particle radii.
+
+    Returns
+    -------
+    float or ~numpy.ndarray
+        Value of the Hertzian potential at distance ``x``, same shape as ``x``.
     """
     x = np.asarray(x, dtype=float)
     return np.where(x < sigma, eps * np.power(np.clip(1.0 - x / sigma, 0.0, None), 2.5), 0.0)
@@ -950,6 +972,11 @@ def lennard_jones_potential(x, eps, sigma, r_c):
 
     r_c : float
         Critical length beyond which the distances are ignored.
+
+    Returns
+    -------
+    float or ~numpy.ndarray
+        Value of the Lennard-Jones potential at distance ``x``, same shape as ``x``.
     """
     x = np.asarray(x, dtype=float)
     s6 = np.power(sigma / np.where(x > 0, x, 1e-12), 6)
@@ -976,6 +1003,11 @@ def square_well_potential(x, eps, sigma, lam):
 
     lam : float
         Width of the well in units of ``sigma``. Must be larger than ``1``.
+
+    Returns
+    -------
+    float or ~numpy.ndarray
+        Value of the square-well potential at distance ``x``, same shape as ``x``; ``1e10`` inside the hard core.
     """
     x = np.asarray(x, dtype=float)
     return np.where(x < sigma, 1e10, np.where(x < lam * sigma, -eps, 0.0))
@@ -1022,7 +1054,7 @@ class Morphology:
     distribution : :class:`~tostada.PhaseDistribution.PhaseDistribution` or :class:`~tostada.PointDistribution.PointDistribution`
         Distribution for which the morphological parameters are to be evaluated.
         Both :class:`~tostada.PointDistribution.PointDistribution` and :class:`~tostada.PhaseDistribution.PhaseDistribution` can create a
-        ``Morphology`` object through a ``get_morphological_parameters()`` method. Will be stored as ``self.distribution``.
+        ``Morphology`` object through a ``compute_morphology()`` method. Will be stored as ``self.distribution``.
 
     smax : int, default: 6
         Maximum order until which the structure metrics are to be evaluated. For example,
@@ -1274,7 +1306,7 @@ class Morphology:
             Quantity that needs to be evaluated for each detected morphological object. Possible options are:
 
             - ``'area'``: area of each object
-            - ``'euler number'``: connectivity of the objects
+            - ``'euler_number'``: connectivity of the objects
             - ``'orientation'``: orientation of the objects
             - ``'eccentricity'``: anisotropy of the objects
             - ``'perimeter'``: perimeter of the objects
