@@ -29,10 +29,10 @@ class PhaseDistribution:
     ndim : int
         Number of dimensions of the image.
 
-    fftx, ffty, fftz : ~numpy.ndarray
+    fftx,ffty,fftz : ~numpy.ndarray
         Fourier frequencies along each axis, 1D arrays of length ``Nx``, ``Ny`` (and ``Nz``). In 2D, ``fftz`` is ``None``.
 
-    Lx, Ly, Lz : float
+    Lx,Ly,Lz : float
         Physical size of the image along each axis in µm. ``Lz`` is ``None`` if the image is 2D.
 
     volumefraction : float

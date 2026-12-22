@@ -115,7 +115,7 @@ class PointDistribution:
 
         Returns
         -------
-        tree : cKDTree
+        tree : ~scipy.spatial.cKDTree
             The constructed k-d tree.
 
         positions : ~numpy.ndarray

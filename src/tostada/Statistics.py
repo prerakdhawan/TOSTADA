@@ -1072,7 +1072,7 @@ class Morphology:
 
         - If ``morphology_type`` is ``'discrete'``, keyword arguments are passed to :meth:`PhaseDistribution.get_morphological_parameters <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters>` or :meth:`PointDistribution.get_morphological_parameters <tostada.PointDistribution.PointDistribution.get_morphological_parameters>` depending on the type of distribution.
 
-        - If ``morphology_type`` is ``'bicont'``, they're passed to :meth:`PhaseDistribution.get_morphological_parameters_continuous <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters_continuous>`. If the distribution is a :class:`PointDistribution`, an error will be raised, since the Minkowski functionals are only defined for sets with a volume - so for a two-phase medium.
+        - If ``morphology_type`` is ``'bicont'``, they're passed to :meth:`PhaseDistribution.get_morphological_parameters_continuous <tostada.PhaseDistribution.PhaseDistribution.get_morphological_parameters_continuous>`. If the distribution is a :class:`~tostada.PointDistribution.PointDistribution`, an error will be raised, since the Minkowski functionals are only defined for sets with a volume - so for a two-phase medium.
 
         See the respective method documentation for valid arguments. Note: If ``morphology_type`` is ``'bicont'``,
         only the attribute ``self.minkowski`` (see the section below) will be set, while all the other attributes will be ``None``.
