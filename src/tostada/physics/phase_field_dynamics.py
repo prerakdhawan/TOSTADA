@@ -72,7 +72,8 @@ class PhaseField:
     model : str
         The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms 
         can be added so long as the gradients w.r.t phase distribution (or the Chemical Potential) are analytic.
-        Current available options are `cahn_hilliard`,`swift_hohenberg`,`ks_damped`,`pfc_hex`,`pfc_bcc`,`pfc_fcc`,`pfc_square`,`pfc_cubic`
+        Current available options are `cahn_hilliard`,`swift_hohenberg`,`ks_damped`,`pfc_hex`,`pfc_bcc`,`pfc_square`,`xpfc`
+        
     N : int, optional
         Number of pixels in each dimension. Default: 64.
     p : float, optional
@@ -97,7 +98,7 @@ class PhaseField:
     """
     def __init__(
         self,
-        model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_fcc','pfc_square','pfc_cubic','xpfc'],
+        model=['cahn_hilliard','swift_hohenberg','ks_damped','pfc_hex','pfc_bcc','pfc_square','xpfc'],
         N: int = 64,
         p: float = 0.14,  # p controls volume fraction: 0.5 + p/2 = solid fraction
         D: float = 1,
@@ -210,16 +211,6 @@ class PhaseField:
         linear_hat = ((L1 * L2) + eps) * psi_hat
         mu = cp.fft.ifftn(linear_hat).real + psi**3
         return -mu
-    
-    @staticmethod
-    def mu_PFC_fcc(psi: cp.ndarray,r: float,q0: float = 1,*args): 
-        """
-        Todo : NOT finished. Implement the correct expression. 
-        """
-        lap_c = laplace(psi, mode="wrap")
-        lap2_c = laplace(lap_c, mode="wrap")
-        mu = psi * (q0**4+r) + 2*q0**2*lap_c + lap2_c + psi**3
-        return mu
 
     @staticmethod
     def kernel_multimode(q, peaks, eps=-0.15, R=0.05):
