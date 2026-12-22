@@ -66,7 +66,7 @@ class Phaseprocess:
         binarize : bool, default: True
             If ``True``, the generated GRF image will be binarized to create a two-phase microstructure.
             The threshold is chosen such that phase ``1`` has the fraction ``self.volumefraction``.
-            Otherwise, the raw GRF image is returned.
+            Otherwise, the returned object holds the continuous GRF (zero mean, unit variance).
 
         Returns
         -------
@@ -114,6 +114,7 @@ class Phaseprocess:
 
         correlation_length : float, default: 0
             Length of the correlated noise, normalized to lattice constant. Only used for ``type`` = ``'perturbed-rect'``.
+            Only has an effect if ``noise > 0``.
 
         shape : str or ~numpy.ndarray, optional
             Shape of the objects/pores. If ``None``, the pores/objects are spheres in 3D and disks in 2D.
@@ -178,7 +179,7 @@ class Phaseprocess:
         """
         Creates Boolean overlapping spheres in 3D,
         computed with :meth:`~tostada.phaseprocess.Phaseprocess.microstructure_from_pointdistribution` with ``type`` = ``'poisson'``.
-        Has closed-form statistics, useful for validating new descriptors.
+        Has closed-form statistics for ``is_periodic=True``, useful for validating new descriptors.
         Note that the number of spheres is determined by ``self.characteristic_length`` and not ``self.volumefraction``.
 
         Parameters
@@ -196,6 +197,7 @@ class Phaseprocess:
         Returns
         -------
         :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Two-phase medium of overlapping spheres.
 
         Raises
         ------
@@ -212,7 +214,7 @@ class Phaseprocess:
         """
         Creates Boolean overlapping discs in 2D,
         computed with :meth:`~tostada.phaseprocess.Phaseprocess.microstructure_from_pointdistribution` with ``type`` = ``'poisson'``.
-        Has closed-form statistics, useful for validating new descriptors.
+        Has closed-form statistics for ``is_periodic=True``, useful for validating new descriptors.
         Note that the number of discs is determined by ``self.characteristic_length`` and not ``self.volumefraction``.
 
         Parameters
@@ -230,6 +232,7 @@ class Phaseprocess:
         Returns
         -------
         :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Two-phase medium of overlapping discs.
 
         Raises
         ------
