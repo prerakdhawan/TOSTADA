@@ -103,10 +103,10 @@ class Visualize:
     
     def plot_distribution(self,ax=None,cmap='viridis',facecolor='tab:olive',view3D=False, share_scale=True, **kwargs):
         """
-        Plots a :class:`~tostada.PhaseDistribution.PhaseDistribution` 
+        Plots a :class:`~tostada.PhaseDistribution.PhaseDistribution`
         or a :class:`~tostada.PointDistribution.PointDistribution` (with fixed diameter).
         For 3D phase data, plots only a 2D slice unless ``view3D`` is ``True``.
-        For a 3D :class:`~tostada.PointDistribution.PointDistribution`, 
+        For a 3D :class:`~tostada.PointDistribution.PointDistribution`,
         ``view3D=True`` plots the 3D scattering data using matplotlib's 3D tools.
 
         Parameters
@@ -114,32 +114,30 @@ class Visualize:
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
 
-        cmap : str or matplotlib.colors.Colormap, optional
-            Colormap for a :class:`~tostada.PhaseDistribution.PhaseDistribution`. Default is ``'viridis'``.
+        cmap : str or matplotlib.colors.Colormap, default: 'viridis'
+            Colormap for a :class:`~tostada.PhaseDistribution.PhaseDistribution`.
 
-        facecolor : str or tuple, optional
-            Color of the discrete particles of a :class:`~tostada.PointDistribution.PointDistribution`. Default is ``'tab:olive'``.
+        facecolor : str or tuple, default: 'tab:olive'
+            Color of the discrete particles of a :class:`~tostada.PointDistribution.PointDistribution`.
 
-        view3D : bool, optional
+        view3D : bool, default: False
             For 3D points and phases. Creates a 3D visualization of the geometry. Uses marching cubes for phases.
-            Default is ``False``.
 
-        share_scale : bool, optional
-            With several distributions, force one colour normalisation across all panels so the colours are actually comparable.
-            Default is ``True``.
+        share_scale : bool, default: True
+            With several distributions, force one color normalization across all panels so the colors are actually comparable.
 
         **kwargs : dict, optional
             Additional plotting options:
 
-            - **interpolation** (``str``): interpolation of the phase image. Default is ``'nearest'``.
-            - **z0** (``float``): position of the 2D slice for 3D phase data. Default is ``Lz//2``.
-            - **level**, **step_size**: iso-value and mesh stride for 3D phases with ``view3D=True``.
-            - **render**, **color_by**: rendering mode and per-particle values for 3D points with ``view3D=True``.
+            - ``interpolation`` (str, default: ``'nearest'``): Interpolation of the phase image.
+            - ``z0`` (float, default: ``Lz//2``): Position of the 2D slice for 3D phase data.
+            - ``level``, ``step_size``: Iso-value (default: midpoint of the image values) and mesh stride (default: ``3``) for 3D phases with ``view3D=True``.
+            - ``render``, ``color_by``: Rendering mode (default: ``'auto'``) and per-particle values (default: ``None``) for 3D points with ``view3D=True``.
 
         Returns
         -------
         matplotlib.axes.Axes or ~numpy.ndarray
-            The axes of the plot, or an array of axes for several distributions.
+            The axes of the plot, or an array of axes of shape ``(n,)`` for ``n`` distributions.
         """
         n = len(self.distributions)
         if (n > 1) and (ax is None):
@@ -168,7 +166,7 @@ class Visualize:
     def plot_reciprocal_space(self,ax=None,kmax=60,vmax=None,cmap='cividis',share_scale=True,**kwargs):
         """
         Plots reciprocal space data of the distribution and its angular-average.
-        If :class:`~tostada.PointDistribution.PointDistribution`, plots the structure factor :math:`S(q)`,
+        If :class:`~tostada.PointDistribution.PointDistribution`, plots the structure factor :math:`S(q)`.
         If :class:`~tostada.PhaseDistribution.PhaseDistribution`, plots the spectral density :math:`X(q)`.
         If 3D, plots the central 2D slice of :math:`X(q)` or :math:`S(q)`.
 
@@ -178,28 +176,27 @@ class Visualize:
             Two Matplotlib axes, for the 2D map and the angular average. Can be used to combine several plots.
             If not provided, creates a new figure.
 
-        kmax : float, optional
-            Maximum wavenumber shown in both plots.
+        kmax : float, default: 60
+            Maximum wave number shown in both plots.
             For a :class:`~tostada.PointDistribution.PointDistribution`, :math:`S(q)` is also computed up to this value,
-            unless it has already been computed. Default is ``60``.
+            unless it has already been computed.
 
-        vmax : float, optional
-            Maximum value of the color scale of the 2D map. Default is ``None``.
+        vmax : float, default: None
+            Maximum value of the color scale of the 2D map.
 
-        cmap : str or matplotlib.colors.Colormap, optional
-            Colormap for the 2D map. Default is ``'cividis'``.
+        cmap : str or matplotlib.colors.Colormap, default: 'cividis'
+            Colormap for the 2D map.
 
-        share_scale : bool, optional
-            With several distributions, force one colour normalisation across all panels so the colours are actually comparable.
-            Default is ``True``.
+        share_scale : bool, default: True
+            With several distributions, force one color normalization across all panels so the colors are actually comparable.
 
         **kwargs : dict, optional
             Only used for a :class:`~tostada.PhaseDistribution.PhaseDistribution`,
             passed to :meth:`~tostada.PhaseDistribution.PhaseDistribution.ReciprocalSpace`:
 
-            - **window** (``str``): window for treating the boundaries. Default is ``None``, which assumes periodic boundaries.
-            - **alpha** (``float``): parameter of the Tukey window. Default is ``0.1``.
-            - **form_factor** (``bool``): scales the spectral density with the form factor of the pixels. Default is ``True``.
+            - ``window`` (str, default: ``None``): Window for treating the boundaries. ``None`` assumes periodic boundaries.
+            - ``alpha`` (float, default: ``0.1``): Parameter of the Tukey window.
+            - ``form_factor`` (bool, default: ``True``): Scales the spectral density with the form factor of the pixels.
 
         Returns
         -------
@@ -235,13 +232,13 @@ class Visualize:
         r"""
         Plots real space two-point statistics of the dataset: a 2D map and its angular average.
 
-        If :class:`~tostada.PointDistribution.PointDistribution`, plots the two-point correlation function :math:`G_2(\mathbf{r})`,
-        normalized such that an uncorrelated point set gives :math:`G_2 = 1`, see :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`.
-        Only 2D point distributions are supported.
+        If :class:`~tostada.PointDistribution.PointDistribution`, plots the pair correlation function :math:`g_2(\mathbf{r})`,
+        normalized such that an uncorrelated point set gives :math:`g_2 = 1`,
+        see :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`. Only 2D point distributions are supported.
 
-        If :class:`~tostada.PhaseDistribution.PhaseDistribution`, plots the auto-covariance :math:`\chi(\mathbf{r}) = S_2(\mathbf{r}) - \phi^2`,
-        computed via FFT assuming periodic boundaries, see :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`.
-        If 3D, plots the central 2D slice.
+        If :class:`~tostada.PhaseDistribution.PhaseDistribution`, plots the autocovariance
+        :math:`\chi(\mathbf{r}) = S_2(\mathbf{r}) - \phi^2`, computed via FFT assuming periodic boundaries,
+        see :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`. If 3D, plots the central 2D slice.
 
         Parameters
         ----------
@@ -249,29 +246,29 @@ class Visualize:
             Two Matplotlib axes, for the 2D map and the angular average. Can be used to combine several plots.
             If not provided, creates a new figure.
 
-        dr : float, optional
+        dr : float, default: None
             Bin width of the angular average.
-            Default is ``np.sqrt(2)*6*dmean/100`` for points and ``np.sqrt(2)*resolution`` for phases.
+            If ``None``, ``np.sqrt(2)*6*dmean/100`` for points and ``np.sqrt(2)*resolution`` for phases.
 
-        Rmax : float, optional
-            Range of the plots. For a :class:`~tostada.PointDistribution.PointDistribution`, it is also the side length of the histogram window.
-            Default is ``Lx/4``.
+        Rmax : float, default: None
+            Range of the plots. For a :class:`~tostada.PointDistribution.PointDistribution`,
+            it is also the side length of the histogram window. If ``None``, ``Lx/4``.
 
-        vmax : float, optional
-            Maximum value of the color scale of the 2D map. Default is ``2``.
+        vmax : float, default: 2
+            Maximum value of the color scale of the 2D map.
+            The default suits :math:`g_2`; for a :class:`~tostada.PhaseDistribution.PhaseDistribution` pass ``vmax=None``.
 
-        cmap : str or matplotlib.colors.Colormap, optional
-            Colormap for the 2D map. Default is ``'cividis'``.
+        cmap : str or matplotlib.colors.Colormap, default: 'cividis'
+            Colormap for the 2D map.
 
-        share_scale : bool, optional
-            With several distributions, force one colour normalisation across all panels so the colours are actually comparable.
-            Default is ``True``.
+        share_scale : bool, default: True
+            With several distributions, force one color normalization across all panels so the colors are actually comparable.
 
         **kwargs : dict, optional
             Only used for a :class:`~tostada.PointDistribution.PointDistribution`:
 
-            - **custom_bins** (``numpy.ndarray``): 1D array of bin edges, used for every axis. Default is ``None``.
-            - **is_periodic** (``bool``): whether the point set lives on a periodic box. Default is ``False``.
+            - ``custom_bins`` (:class:`~numpy.ndarray`, default: ``None``): 1D array of bin edges, used for every axis.
+            - ``is_periodic`` (bool, default: ``False``): Whether the point set lives on a periodic box.
 
         Returns
         -------
@@ -611,11 +608,12 @@ class Visualize:
     
     def plot_principal_ACF(self,ax=None,fontsize=13,**kwargs):
         r"""
-        Plots the principal auto-correlation function values (along each perpendicular axes)
+        Plots the principal autocorrelation function (ACF) values (along each perpendicular axis)
         of a :class:`~tostada.PointDistribution.PointDistribution` or :class:`~tostada.PhaseDistribution.PhaseDistribution`.
         One curve :math:`C_i` is plotted per axis.
 
-        For details, see :meth:`PhaseDistribution.compute_principal_ACF <tostada.PhaseDistribution.PhaseDistribution.compute_principal_ACF>`
+        For details, see
+        :meth:`PhaseDistribution.compute_principal_ACF <tostada.PhaseDistribution.PhaseDistribution.compute_principal_ACF>`
         or :meth:`PointDistribution.compute_principal_ACF <tostada.PointDistribution.PointDistribution.compute_principal_ACF>`.
 
         Parameters
@@ -623,16 +621,16 @@ class Visualize:
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
 
-        fontsize : int, optional
-            Font size of the axis labels and the legend. Default is ``13``.
+        fontsize : int, default: 13
+            Font size of the axis labels and the legend.
 
         **kwargs : dict, optional
             Passed to ``compute_principal_ACF`` of the distribution:
 
-            - **subtract_mean** (``bool``): phases only. Only takes effect if the auto-covariance has not been computed yet. Default is ``True``.
-            - **G2data** (``jax.Array``): points only. Pre-computed correlation map. Default is ``None``.
-            - **width** (``int``): points only. Half-thickness, in bins, of the slab averaged transverse to each cut. Default is ``2``.
-            - **r_max**, **dr**, **is_periodic**: points only, passed to ``Pair_correlation`` if ``G2data`` is ``None``.
+            - ``subtract_mean`` (bool, default: ``True``): Phases only. Only takes effect if the autocovariance has not been computed yet.
+            - ``G2data`` (jax.Array, default: ``None``): Points only. Pre-computed correlation map.
+            - ``width`` (int, default: ``2``): Points only. Half-thickness, in bins, of the slab averaged transverse to each cut.
+            - ``r_max``, ``dr``, ``is_periodic``: Points only, passed to ``Pair_correlation`` if ``G2data`` is ``None``.
 
         Returns
         -------
@@ -666,12 +664,12 @@ class Visualize:
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
 
-        transpose : bool, optional
+        transpose : bool, default: True
             If ``True``, moves the RGB channels from the first to the last axis. Only used for 3D arrays.
-            Set to ``False`` for an array of shape ``(N_theta, N_phi, 3)``. Default is ``True``.
+            Set to ``False`` for an array of shape ``(N_theta, N_phi, 3)``.
 
-        extent : list of float, optional
-            Axis limits ``[left, right, bottom, top]``, passed to ``imshow``. Only used for 3D arrays. Default is ``None``.
+        extent : list of float, default: None
+            Axis limits ``[left, right, bottom, top]``, passed to ``imshow``. Only used for 3D arrays.
 
         Returns
         -------
@@ -699,22 +697,24 @@ class Visualize:
         Parameters
         ----------
         I_array : ~numpy.ndarray
-            2D scattering data of shape ``(N_wvl, N_angle)`` or 3D color data of shape ``(N_wvl, N_angle, 3)``, where 3 are the RGB channels.
+            2D scattering data of shape ``(N_wvl, N_angle)`` or 3D color data of shape ``(N_wvl, N_angle, 3)``,
+            where 3 are the RGB channels.
+            The angles are taken to span 0° to 90°.
 
         wvl_0 : float
-            Starting wavelength (in microns).
+            Starting wavelength (in µm).
 
         wvl_f : float
-            Ending wavelength (in microns).
+            Ending wavelength (in µm).
 
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes with polar projection. If not provided, creates a new figure.
 
-        vmax : float, optional
-            Maximum value for the heatmap. Default is ``None``.
+        vmax : float, default: None
+            Maximum value for the heatmap.
 
-        cmap : str or matplotlib.colors.Colormap, optional
-            Colormap for the heatmap, not used for color data. Default is ``None`` (matplotlib's default colormap ``'viridis'``).
+        cmap : str or matplotlib.colors.Colormap, default: None
+            Colormap for the heatmap, not used for color data. If ``None``, matplotlib's default colormap ``'viridis'``.
 
         Returns
         -------
@@ -732,26 +732,27 @@ class Visualize:
     def plot_detected_polygons(self,smax=6,ax=None,skipind=2,**kwargs):
         """
         Plots the detected polygons from :class:`~tostada.Statistics.Morphology`.
-        If not created already, it creates the Morphology object either trivially (if a :class:`~tostada.PhaseDistribution.PhaseDistribution`),
+        If not created already, it creates the Morphology object either trivially
+        (if a :class:`~tostada.PhaseDistribution.PhaseDistribution`),
         or non-trivially by mapping the points of a :class:`~tostada.PointDistribution.PointDistribution` to a phase distribution.
         Available conversion methods are used for this.
 
         Parameters
         ----------
-        smax : int, optional
-            Maximum order until which the structure metrics are to be evaluated. For example, ``smax=6`` captures ``q0, q1, ..., q6``.
-            Only used if the Morphology object is not created yet. Default is ``6``.
+        smax : int, default: 6
+            Maximum order until which the structure metrics are to be evaluated. For example,
+            ``smax=6`` captures the Minkowski structure metrics :math:`q_0, q_1, ..., q_6`.
+            Only used if the Morphology object is not created yet.
 
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
 
-        skipind : int, optional
-            Number of initial polygons to be skipped (first one or two are generally the simulation domain itself).
-            Default is ``2``.
+        skipind : int, default: 2
+            Number of initial polygons to be skipped. Use ``0`` to plot every object.
 
         **kwargs : dict, optional
             Passed to ``ax.plot``, e.g. ``color`` or ``linewidth``.
-            If the Morphology object is not created yet, they are also passed to ``compute_morphology``.
+            To set options of ``compute_morphology`` such as ``level``, call it before plotting.
 
         Returns
         -------
@@ -789,43 +790,43 @@ class Visualize:
 
         Parameters
         ----------
-        s : int, optional
-            Order which needs to be plotted for each detected polygon. Default is ``6``.
+        s : int, default: 6
+            Order which needs to be plotted for each detected polygon.
 
-        plot_data : ~numpy.ndarray, optional
-            Custom values to be plotted instead of the structure metrics, one value per polygon (including the skipped ones).
-            Default is ``None``.
+        plot_data : ~numpy.ndarray, default: None
+            Custom values to be plotted instead of the structure metrics, array of shape ``(N,)`` with one value per polygon
+            (including the skipped ones).
 
-        smax : int, optional
-            Maximum order until which the structure metrics are to be evaluated. For example, ``smax=6`` captures ``q0, q1, ..., q6``.
-            Only used if the Morphology object is not created yet. Default is ``6``.
+        smax : int, default: 6
+            Maximum order until which the structure metrics are to be evaluated. For example,
+            ``smax=6`` captures the Minkowski structure metrics :math:`q_0, q_1, ..., q_6`.
+            Only used if the Morphology object is not created yet.
 
-        orientations : bool, optional
+        orientations : bool, default: False
             If ``True``, plots the orientations :math:`\arg(\psi_s)/s` of the detected objects/voids instead of the structure metrics.
-            Default is ``False``.
+            Set ``vmin=-np.pi/s`` and ``vmax=np.pi/s`` for them.
 
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
 
-        cmap : str or matplotlib.colors.Colormap, optional
-            Name of matplotlib colormap. Default is ``'turbo'``.
+        cmap : str or matplotlib.colors.Colormap, default: 'turbo'
+            Name of matplotlib colormap.
 
-        edge_kwargs : dict, optional
+        edge_kwargs : dict, default: None
             Style of the polygon edges, passed to :class:`matplotlib.patches.Polygon`.
-            Default is ``dict(edgecolor='k', linewidth=0.5)``.
+            If ``None``, ``dict(edgecolor='k', linewidth=0.5)``.
 
-        skipind : int, optional
-            Number of initial polygons to be skipped (first one or two are generally the simulation domain itself).
-            Default is ``2``.
+        skipind : int, default: 2
+            Number of initial polygons to be skipped. Use ``0`` to plot every object.
 
-        skipindices : list of int, optional
-            Further polygons to be left out, counted from the first polygon after ``skipind``. Default is ``[]``.
+        skipindices : list of int, default: ``[]``
+            Further polygons to be left out, counted from the first polygon after ``skipind``.
 
         **kwargs : dict, optional
             Color scale options, also passed to ``compute_morphology`` if the Morphology object is not created yet:
 
-            - **vmin**, **vmax** (``float``): limits of the color scale. Default is ``0`` and ``1``, or the minimum and maximum of ``plot_data``.
-            - **n_colors** (``int``): number of discrete colors. Default is ``20``.
+            - ``vmin``, ``vmax`` (float, default: ``0``, ``1``): Limits of the color scale. With ``plot_data``, its minimum and maximum are the defaults.
+            - ``n_colors`` (int, default: ``20``): Number of discrete colors.
 
         Returns
         -------
@@ -879,29 +880,30 @@ class Visualize:
                     cmap='turbo', vmax=None, vmin=None,
                     field=['sigxx','sigxy','sigyy','sigvm','sigp1','sigp2', 'epsxx', 'epsxy','epsyy','u','v'],damage_history=None,**kwargs):
         """
-        Plots the stress/strain or displacements derived from :class:`tostada.Physics.LatticeParticleMethod <tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod>`.
+        Plots the stress/strain or displacements derived from
+        :class:`tostada.Physics.LatticeParticleMethod <tostada.physics.Lattice_Particle_Method_gpu.LatticeParticleMethod>`.
         Excluded and damaged particles are left blank.
         Needs a ``Visualize`` object created with a ``LatticeParticleMethod`` on which a simulation has been run.
 
         Parameters
         ----------
-        ind : int, optional
-            Time integer for extracting the fields.
+        ind : int, default: None
+            Time index of the stresses and the damage. Strains and displacements are always those of the current state.
             If the simulation was quasi-static and reached convergence, this would be the last simulated time step.
             If the simulation was dynamic for fracture, this can be used to analyze damage or stresses at a given time.
-            Default is ``-1`` (most recent state).
+            If ``None``, ``-1`` (most recent state).
 
         ax : matplotlib.axes.Axes, optional
             Matplotlib axes. Can be used to combine several plots. If not provided, creates a new figure.
 
-        cmap : str or matplotlib.colors.Colormap, optional
-            Name of matplotlib colormap. Default is ``'turbo'``.
+        cmap : str or matplotlib.colors.Colormap, default: 'turbo'
+            Name of matplotlib colormap.
 
-        vmax : float, optional
-            Maximum value for the heatmap. Default is ``None``.
+        vmax : float, default: None
+            Maximum value for the heatmap.
 
-        vmin : float, optional
-            Minimum value for the heatmap. Default is ``None``.
+        vmin : float, default: None
+            Minimum value for the heatmap.
 
         field : str
             Field to plot: stress, strain or displacements. Has to be given. Possible options are:
@@ -924,7 +926,7 @@ class Visualize:
         **kwargs : dict, optional
             Additional plotting options:
 
-            - **interpolation** (``str``): passed to ``imshow``. Default is ``'nearest'``.
+            - ``interpolation`` (str, default: ``'nearest'``): Passed to ``imshow``.
 
         Returns
         -------
