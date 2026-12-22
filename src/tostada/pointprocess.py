@@ -604,7 +604,7 @@ class Pointprocess:
         ----------
         target : ~numpy.ndarray
             Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, S(q)`,
-            where :math:`q` has to reach at least :math:`\sqrt{2} \cdot Q_\mathrm{max}`,
+            where :math:`q` has to reach the corners of the k-grid (slightly beyond :math:`\sqrt{2} \cdot Q_\mathrm{max}`),
             or a 2D target of shape ``(3, n_ky, 2*n_kx - 1)`` containing :math:`q_x, q_y, S`,
             given on the grid of :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom` up to ``Qmax``.
 

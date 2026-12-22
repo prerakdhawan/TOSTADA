@@ -101,10 +101,10 @@ class Optimization:
     q_i : float
         Lower limit of the ROI. Initialized to :math:`q_i = \frac{\pi}{L_x}` where :math:`L_x` = ``Distribution.BoxSize[0]``.
 
-    state : ``ScipyMinimizeInfo``
-        State of the solver of :class:`jaxopt.ScipyMinimize`.
-        The value :math:`\varphi` of the objective function at the optimized positions is ``state.fun_val``.
-        Further attributes are e.g. ``state.success`` and the number of function evaluations ``state.num_fun_eval``.
+    results : ``OptStep``
+        Result of the solver :class:`jaxopt.ScipyMinimize`, with the fields ``params`` and ``state``.
+        The value :math:`\varphi` of the objective function at the optimized positions is ``results.state.fun_val``.
+        Further attributes are e.g. ``results.state.success`` and the number of function evaluations ``results.state.num_fun_eval``.
         Will be set by :meth:`optimize`.
 
     opt_positions : ~numpy.ndarray
@@ -126,7 +126,8 @@ class Optimization:
         (see :class:`Optimization` for details) and runs the optimization.
 
         The ROI is built with :meth:`build_roi` only at the first call.
-        Later calls reuse it, so changes of ``q_f``, ``D0``, ``mask_mode``, ``g_trend`` and ``s_trend`` have no effect on the ROI
+        Later calls reuse it, so changes of ``Target``, ``q_f``, ``D0``, ``mask_mode``, ``g_trend``
+        and ``s_trend`` have no effect on the ROI
         (and the overlap table) of an existing object. Create a new :class:`Optimization` object instead.
 
         Parameters
@@ -140,7 +141,8 @@ class Optimization:
 
         tol : float, default: 1e-8
             Tolerance passed to the L-BFGS-B optimizer as function tolerance ``ftol`` and gradient tolerance ``gtol``.
-            The optimization stops if the relative reduction of :math:`\varphi` in one iteration is below ``tol``
+            The optimization stops if the reduction of :math:`\varphi` in one iteration, divided by :math:`\max(|\varphi|, 1)`,
+            is below ``tol`` (for :math:`|\varphi| < 1` this is the absolute reduction),
             or if the largest component of the (projected) gradient is below ``tol``.
 
         D0 : float, optional
@@ -214,7 +216,7 @@ class Optimization:
 
         Wrapper around :meth:`objective_and_grad` that is passed to the optimizer in :meth:`optimize`. It uses the ROI
         and the masked positions stored in ``self`` (``self.KX_roi``, ``self.KY_roi``, ``self.T_roi``, ``self.masked_pos``),
-        so :meth:`build_roi` must have been called before. It also increases the ``self.current_iter`` counter
+        so :meth:`optimize` must have been called before. It also increases the ``self.current_iter`` counter
         (L-BFGS-B can evaluate more than once per iteration, therefore it can be larger than ``maxiter``)
         and prints the current objective and the summed absolute gradient every fifth ``self.current_iter``.
 
@@ -656,8 +658,8 @@ class Optimization:
         The weights :math:`W_{\mathbf{k}}` of :math:`\varphi_S` are not arguments, but taken from ``self.W_roi`` and ``self.sumW_roi``
         (see :meth:`build_roi`). Therefore ``KX``, ``KY`` and ``T`` have to be the ROI arrays ``self.KX_roi``, ``self.KY_roi``
         and ``self.T_roi`` (same order and length).
-        For the optimized positions, the phases :math:`\mathbf{k} \cdot \mathbf{r}_i` are wrapped to :math:`[-\pi, \pi]`
-        and the sines and cosines are evaluated in single precision (``float32``), the sums in double precision (``float64``).
+        For the optimized positions, the phases :math:`\mathbf{k} \cdot \mathbf{r}_i` are wrapped to :math:`[-\pi, \pi]`,
+        and the sines, cosines and their sums over the particles are evaluated in single precision (``float32``).
         The masked positions are evaluated in double precision.
 
         Parameters
@@ -858,8 +860,8 @@ class Optimization:
         Sq_target : ~numpy.ndarray
             1D target function for the optimization. Array of shape ``(N, 2)`` prepared as ``[q, S_target(q)]``.
             The point :math:`S(0) = 0` is added in front.
-            Caution: ``Sq_target`` must be pre-computed up to :math:`q \geq \sqrt{2}` ``self.Qmax`` (the corners of the k-grid),
-            otherwise the interpolation fails.
+            Caution: ``Sq_target`` must reach the corners of the k-grid, otherwise the interpolation fails.
+            They lie at about :math:`\sqrt{2}` ``self.Qmax`` and can be slightly beyond it, so leave some margin.
 
         **kwargs : dict, optional
             Additional keyword arguments:
