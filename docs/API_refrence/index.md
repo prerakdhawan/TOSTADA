@@ -355,6 +355,8 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 
 ## Optimization
 
+### Point optimization
+
 ```{eval-rst}
 .. currentmodule:: tostada.Optimization
 
@@ -376,7 +378,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Optimization.interpolate_Target1D
 ```
 
-### Optimization_phase
+### Phase optimization
 
 ```{eval-rst}
 .. currentmodule:: tostada.Optimization_phase
@@ -655,9 +657,8 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Save_meepfields.save_fluxes
 ```
 
-## Visualization and utilities
 
-### Visualize
+## Visualize
 
 ```{eval-rst}
 .. currentmodule:: tostada.plot_util
@@ -665,7 +666,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 .. autoclass:: Visualize
 ```
 
-#### Plotting
+### Plotting
 
 ```{eval-rst}
     .. currentmodule:: tostada.plot_util
@@ -743,7 +744,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 
     .. automethod:: Spectrum.Angular_spectrum
 ```
--->
+
 
 ### File input and output
 
@@ -756,12 +757,6 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 
     .. autofunction:: load_distribution
 ```
+-->
 
-### Device information
-
-```{eval-rst}
-    .. currentmodule:: tostada
-
-    .. autofunction:: device_info
-```
 

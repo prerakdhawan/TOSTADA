@@ -7,10 +7,67 @@ jax.config.update("jax_enable_x64", True)
 
 
 class Optimization_phase: 
-    """
-    Constructs an optimizer class for a reciprocal-space optimization of PhaseDistributions. 
-    Uses Topology-Optimization style LBFGS optimization with sigmoid for binarization.
-    Implemented for 2D/3D PhaseDistributions. 
+    r"""
+    Constructs an optimizer class for a reciprocal-space optimization of a :class:`~tostada.PhaseDistribution.PhaseDistribution`.
+    Uses topology-optimization-style L-BFGS-B optimization with a sigmoid for binarization. Use :meth:`optimize` to run the optimization.
+    Implemented for 2D and 3D phase distributions.
+
+    Parameters
+    ----------
+    Distribution : ~tostada.PhaseDistribution.PhaseDistribution
+        The phase distribution object whose image will be optimized. Can be 2D or 3D.
+
+    q_f : float, optional
+        Exclusion zone radius. Required if ``weights`` is ``None``. Default is ``None``. If ``weights`` is given,
+        ``q_f`` does not enter the objective and is only used for the diagnostic values ``max_chi_zone`` and ``chi_ratio``.
+        A ``ValueError`` is raised if the zone covers 95 % or more of the modes.
+
+    Target : ~numpy.ndarray or callable, optional
+        Target spectral density. Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)`` with :math:`\mathbf{q} = 0` in the center,
+        or a callable that takes the array of :math:`|\mathbf{q}|` and returns such an array. If ``None``, the target is zero.
+        Default is ``None``.
+
+    s_trend : str, optional
+        Mask type for the weights in reciprocal space, only used if ``weights`` is ``None``. If ``'soft'``, gives a smooth :math:`w(q)`.
+        Default is ``'hard'`` (:math:`w(q)` is 1 or 0 in the ROI).
+
+    filter_radius : float, optional
+        Width :math:`\sigma` of the Gaussian filter applied to the image, in the length units of ``resolution``.
+        Default is ``None`` (no filter). Larger values give larger features in the final structure,
+        but it is not a strict minimum feature size. After filtering,
+        the contrast is rescaled by a fixed factor determined from the initial image and the values are clipped to ``[0, 1]``.
+
+    weights : ~numpy.ndarray or callable, optional
+        Weights for the reciprocal-space optimization.
+        Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)`` with :math:`\mathbf{q} = 0` in the center,
+        or a callable that takes the array of :math:`|\mathbf{q}|` and returns such an array.
+        Default is ``None`` (built from ``q_f`` and ``s_trend``).
+
+    Attributes
+    ----------
+    opt_image : ~numpy.ndarray
+        Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)``. The final image, set by :meth:`optimize`.
+
+    result : jaxopt.OptStep
+        Result of the last L-BFGS-B run, set by :meth:`optimize`.
+        ``params`` is an array of shape ``(N,)`` with the pixel variables before filter and projection,
+        where ``N`` is the number of pixels.
+
+    history : list of dict
+        Set by :meth:`optimize`. One dictionary per stage with the keys ``stage``, ``beta``, ``gamma``, ``current_obj`` (spectral term),
+        ``maxiter`` (number of iterations done), ``restarts``, ``M_nd`` (grayness in percent), ``vf``, ``vf_drift``, ``max_chi_zone``
+        and ``chi_ratio``.
+
+    init_image : ~numpy.ndarray
+        Initial image ``Distribution._image`` of the distribution used for the optimization.
+        Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)``.
+
+    ndim : int
+        Dimension of the distribution, same as ``Distribution.ndim``.
+
+    Q_feature : ~jax.Array or None
+        Gaussian filter kernel :math:`e^{-(|\mathbf{q}| R)^2 / 2}` in Fourier space with :math:`R` = ``filter_radius``.
+        Same shape as the image. ``None`` if ``filter_radius`` is ``None``.
     """
     _DEFAULTS = dict(beta_start=1.0, beta_end=500.0, beta_growth=2.0,
                      gamma_min=1e-2, gamma_end=0.05, lam_v=10.0,
@@ -18,41 +75,65 @@ class Optimization_phase:
 
     @staticmethod
     def w_stealthy(q_f):
-        """w = 1 for |q| <= q_f, else 0."""
+        r"""
+        Stealthy weights: :math:`w(q) = 1` for :math:`q \leq q_f`, else 0.
+
+        Parameters
+        ----------
+        q_f : float
+            Radius of the exclusion zone.
+
+        Returns
+        -------
+        callable
+            Function of :math:`q = |\mathbf{q}|`, to be passed as ``weights``.
+        """
         return lambda q: jnp.where(q <= q_f, 1.0, 0.0)
 
     @staticmethod
     def w_band(q_f, q_hi, w_hi=0.05):
-        """Band-limited stealthy: suppress below q_f and (weakly) above q_hi.
-        Narrow annulus -> stripes. w_hi stays small because sharp interfaces need
-        high-q content, so strong suppression there fights binarization."""
+        r"""
+        Band-limited stealthy: suppress below ``q_f`` and (weakly) above ``q_hi``.
+
+        Narrow annulus -> stripes. ``w_hi`` stays small because sharp interfaces need high-q content,
+        so strong suppression there fights binarization.
+
+        Parameters
+        ----------
+        q_f : float
+            Suppress below this value.
+        q_hi : float
+            Weakly suppress above this value.
+        w_hi : float, optional
+            Weight above ``q_hi``. Default is ``0.05``.
+
+        Returns
+        -------
+        callable
+            Weight function :math:`w(q)`.
+        """
         return lambda q: jnp.where(q <= q_f, 1.0, 0.0) + w_hi*jnp.where(q >= q_hi, 1.0, 0.0)
 
     @staticmethod
     def w_soft(q_f):
-        """Gaussian taper inside the exclusion zone."""
+        r"""
+        Gaussian taper inside the exclusion zone.
+
+        :math:`w(q) = e^{-(q/q_f)^2}` for :math:`q \leq q_f`, else 0.
+
+        Parameters
+        ----------
+        q_f : float
+            Radius of the exclusion zone.
+
+        Returns
+        -------
+        callable
+            Weight function :math:`w(q)`.
+        """
         return lambda q: jnp.exp(-((q/q_f)**2)) * jnp.where(q <= q_f, 1.0, 0.0)
 
     def __init__(self,Distribution,q_f=None,Target=None, s_trend='hard',filter_radius=None, weights=None): 
-        """
-        Parameters
-        ----------
-        Distribution : PhaseDistribution
-            The phase distribution object whose image will be optimized. Can be 2D or 3D
-
-        q_f : float
-            Exclusion zone radius.
-
-        Target : array or None
-            Target spectral density. If None, target is zero.
-
-        s_trend : str
-            Mask type for the weights in reciprocal-space. If 'soft', gives a smooth w(q). Default : 'hard' (w(q)=1 or 0 in the ROI) 
-        
-        filter_radius : float
-            Minimum feature size in the optimization. Larger value gives larger features in the final structure
-
-        """
         self.Distribution = Distribution
         self.init_image = np.asarray(Distribution._image, dtype=np.float64)
         self.Target = Target
@@ -125,17 +206,26 @@ class Optimization_phase:
 
     @staticmethod  
     def tanh_binarize(x, beta=10.0,x0=0.5):
-        """
-        Smooth approximation to a binary step for obtaining binarized features.
+        r"""
+        Smooth step function that pushes values towards 0 and 1.
+
+        .. math::
+
+            \rho = \frac{\tanh(\beta x_0) + \tanh(\beta (x - x_0))}{\tanh(\beta x_0) + \tanh(\beta (1 - x_0))}
+
         Parameters
         ----------
-        x : ndarray
-            Dataset to be binarized
-        beta : float
-            Controls the steepness of the mapping. 
-        x0 : float
-            Center value.
+        x : ~numpy.ndarray
+            Values in ``[0, 1]``.
+        beta : float, optional
+            Steepness of the step. Default is ``10.0``.
+        x0 : float, optional
+            Position of the step. Default is ``0.5``.
 
+        Returns
+        -------
+        ~jax.Array
+            Projected values in ``[0, 1]``, same shape as ``x``.
         """
         return (jnp.tanh(beta * x0) + jnp.tanh(beta * (x - x0))) / (jnp.tanh(beta * x0) + jnp.tanh(beta * (1.0 - x0)))
 
@@ -145,22 +235,25 @@ class Optimization_phase:
 
         Parameters
         ----------
-        image : (N, M) jnp.ndarray
-            Current phase field
-        
-        gamma : float
-            Variance in the values. 
-        
-        lam_v : float
-            Weight for the volume fraction term in the objective
-        
-        target_volume : float
-            Target value of the volume fraction (ratio) to be achieved
+        image : ~jax.Array
+            Current phase field. Array of shape ``(Nx, Ny)`` or
+            ``(Nx, Ny, Nz)``.
+
+        gamma : float, optional
+            Variance in the values. Default is ``0.0``.
+
+        lam_v : float, optional
+            Weight for the volume fraction term in the objective. Default is
+            ``0.0``.
+
+        target_volume : float, optional
+            Target value of the volume fraction (ratio) to be achieved. Default
+            is ``None``.
 
         Returns
         -------
-        phi : scalar jnp.array
-
+        phi : ~jax.Array
+            Scalar value of the objective.
         """
         Xq = self._spectraldensity_jax(image)#, self.Distribution)
         phi = (jnp.sum(self._weights * (Xq-self.Target) ** 2) / (self._weight_sum + 1e-12))  # changed — w(q) carries the support, so no masking; Target is full-grid
@@ -172,7 +265,7 @@ class Optimization_phase:
 
     @staticmethod
     def _density_filter(image, q0, gain=1.0):
-        """Convolve with a radial kernel in Fourier space for mininum length-scale control). """ 
+        """Convolve with a radial kernel in Fourier space for minimum length-scale control."""
         f = jnp.real(jnp.fft.ifftn(jnp.fft.fftn(image) * q0))
         if (gain == 1.0):
             return f
@@ -190,31 +283,85 @@ class Optimization_phase:
         return s if target_volume is None else s/(target_volume*(1.0-target_volume))**2 
 
     def optimize(self, target_volume=0.5, binarize=True, tol=None, effort=1.0, **advanced):  
-        '''
-        Optimizer (using L-BFGS-B) for the phase distribution image. Optionally binarizes the image using a sigmoid function with annealing.
+        r"""
+        Optimize the phase distribution image towards a target spectral density.
+
+        The image :math:`\rho` is optimized so that its spectral density :math:`\tilde{\chi}(\mathbf{q})` 
+        matches ``self.Target`` :math:`T(\mathbf{q})` in the exclusion zone :math:`|\mathbf{q}| \leq q_f` (or as defined by ``weights``).
+
+        The objective function :math:`\phi` is defined as
+
+        .. math::
+
+            \phi = {} & \frac{1}{\left[ v (1 - v) \right]^2}
+            \underbrace{\frac{\sum_{\mathbf{q}} w(\mathbf{q})
+            \left[ \tilde{\chi}(\mathbf{q}) - T(\mathbf{q}) \right]^2}
+            {\sum_{\mathbf{q}} w(\mathbf{q})}}_{\text{spectral term}} \\
+            & + \underbrace{\lambda_v \left( \langle \rho \rangle - v \right)^2}_{\text{volume fraction term}}
+            + \underbrace{\gamma_k \langle 4 \rho (1 - \rho) \rangle}_{\text{grayscale penalty}}
+
+        where :math:`v` is ``target_volume``, :math:`w(\mathbf{q})` are the reciprocal-space weights,
+        :math:`\lambda_v` is the volume fraction coefficient (``lam_v``)
+        and :math:`\gamma_k` is the grayscale coefficient in stage :math:`k`.
+
+        The optimization variables are the pixel values, bounded to :math:`[0, 1]`.
+        The image :math:`\rho` is obtained from them by a Gaussian filter (only if ``filter_radius`` was passed to the constructor),
+        followed by the projection :meth:`tanh_binarize` (only if ``binarize`` is ``True``).
+        The filter removes features smaller than about ``filter_radius``, and the projection pushes the values towards 0 and 1 again.
+
+        The objective function and its gradient are passed to :class:`jaxopt.ScipyBoundedMinimize` (L-BFGS-B).
+        The optimization runs in several stages. For every stage :math:`k`, :math:`\gamma_k` and, if ``binarize`` is ``True``,
+        the steepness of the projection are increased.
 
         Parameters
         ----------
-        maxiter : int
-            Maximum number of iterations for the optimizer.
-        
-        binarize : bool
-            Whether to binarize the image using a sigmoid function.
-        
-        beta_start : float
-            Initial steepness for the sigmoid binarization.
-        
-        beta_end : float
-            Maximum steepness for the sigmoid binarization (not always reached, depends on convergence).
-        
-        target_volume : float
-            Target volume fraction. Default : 0.5
+        target_volume : float, optional
+            Target volume fraction :math:`v` of phase 1. Default is ``0.5``.
+
+        binarize : bool, optional
+            If ``True``, a tanh projection with increasing steepness pushes the pixel values towards 0 and 1. Default is ``True``.
+
+        tol : float, optional
+            Target value of the spectral term in the last stage. As long as the term is larger, L-BFGS-B is restarted,
+            at most ``tol_rounds`` times. Default is ``None`` (no restarts).
+
+        effort : float, optional
+            Scales the maximum number of iterations: ``int(200 * effort)`` per stage and ``int(300 * effort)`` in the last stage.
+            Default is ``1.0``.
+
+        **advanced : dict, optional
+            Additional options for the optimizer:
+
+            - **beta_start**, **beta_end**, **beta_growth** (``float``): initial and maximum steepness of the projection, and the factor between stages. Defaults are ``1.0``, ``500.0`` and ``2.0`` (which results in 10 stages).
+
+            - **gamma_min**, **gamma_end** (``float``): grayscale coefficient :math:`\gamma_k` in the first and last stage. Defaults are ``0.01`` and ``0.05``.
+
+            - **lam_v** (``float``): volume fraction coefficient :math:`\lambda_v`. Default is ``10.0``.
+
+            - **n_stages** (``int``): number of optimization stages if ``binarize`` is ``False``. Default is ``6``.
+
+            - **maxcor** (``int``): memory size of L-BFGS-B. Default is ``5``.
+
+            - **tol_rounds** (``int``): maximum number of restarts for ``tol``. Default is ``20``.
+
+            - **hard_threshold** (``bool``): set the final image to exactly 0 or 1. Default is the value of ``binarize``.
 
         Returns
         -------
-        phase_opt : PhaseDistribution 
+        phase_opt : ~tostada.PhaseDistribution.PhaseDistribution
+            Optimized phase distribution with the same ``resolution`` and ``shape`` as the initial image.
+            If ``hard_threshold`` is ``True``,
+            the ``round(target_volume * N)`` largest pixels (``N`` is the number of pixels) are set to 1
+            and all other pixels are set to 0.
 
-        '''
+            Furthermore, the following attributes are set:
+
+            - ``self.opt_image``: the optimized image after the final stage.
+
+            - ``self.result``: the result of the last L-BFGS-B run.
+
+            - ``self.history``: list with one dictionary per stage, with the keys ``stage``, ``beta``, ``gamma``, ``current_obj`` (spectral term), ``maxiter`` (number of iterations done), ``restarts``, ``M_nd`` (grayness in percent), ``vf``, ``vf_drift`` (deviation from ``target_volume``), ``max_chi_zone`` and ``chi_ratio`` (maximum of :math:`\tilde{\chi}` in the exclusion zone).
+        """
         if set(advanced) - set(self._DEFAULTS):
             raise TypeError(f"unknown option(s): {sorted(set(advanced)-set(self._DEFAULTS))}") 
         p = dict(self._DEFAULTS); p.update(advanced)         
