@@ -150,7 +150,9 @@ class MonteCarlo:
 
     external : callable, optional
         External field ``u_ext(pos, **external_kwargs)`` acting on a single particle,
-        where ``pos`` is a length-3 position. If ``None``, no external field is applied.
+        where ``pos`` is a length-3 position. Along periodic axes it lies in ``[0, L)``,
+        so with ``recenter=True`` it is the returned coordinate plus ``L/2``.
+        If ``None``, no external field is applied.
 
     external_kwargs : dict, optional
         Parameters forwarded to ``external``.
