@@ -8,14 +8,16 @@ from scipy.stats import binned_statistic,norm,cauchy,halfnorm
 
 class Pointprocess:
     r"""
-    Create a definition of a point process for a size, point-spacing (pitch or mean interparticle distance) in 2D/3D. 
-    This can be used to create common point distributions :class:`~tostada.PointDistribution.PointDistribution` like perturbed square, hexagonal lattices, Monte-Carlo type processes or Random-Sequential adsorption.
+    Create a definition of a point process for a given size and point spacing (pitch or mean inter-particle distance) in 2D/3D.
+    This can be used to create common point distributions :class:`~tostada.PointDistribution.PointDistribution` like perturbed square
+    and hexagonal lattices, Monte-Carlo type processes or Random Sequential Adsorption.
 
     Parameters
     ----------
     BoxSize : float or list
-        If ``BoxSize`` is scalar, it will be expanded to ``[Lx, Lx, Lx]`` in 3D or ``[Lx, Lx, 0]`` in 2D. 
-        Otherwise, it should be a list of 3 elements ``[Lx, Ly, Lz]`` or ``[Lx, Ly]`` if ``is_3D`` is ``False``. If ``is_3D`` is False, Lz will be ignored. ``self.BoxSize`` will be set to the normalized box size as ``[Lx, Ly, Lz]``.
+        If ``BoxSize`` is scalar, it will be expanded to ``[Lx, Lx, Lx]`` in 3D or ``[Lx, Lx, 0]`` in 2D.
+        Otherwise, it should be a list of 3 elements ``[Lx, Ly, Lz]`` or ``[Lx, Ly]`` if ``is_3D`` is ``False``.
+        If ``is_3D`` is ``False``, ``Lz`` will be ignored. ``self.BoxSize`` will be set to the normalized box size as ``[Lx, Ly, Lz]``.
 
     diameter : float
         Diameter of each particle.
@@ -30,7 +32,7 @@ class Pointprocess:
         Particle distance along the z-axis (only used in 3D). Defaults to ``ax``.
 
     is_3D : bool, default: False
-        If True, Lz is considered for the box size. If False, Lz will be ignored and set to 0.
+        If ``True``, ``Lz`` is considered for the box size. If ``False``, ``Lz`` will be ignored and set to ``0``.
 
     Attributes
     ----------
@@ -38,7 +40,8 @@ class Pointprocess:
         Number of dimensions (2 or 3), depending on the value of ``is_3D``.
 
     particle_density : float
-        Particle density in the box given by :math:`\rho = \frac{1}{ax \cdot ay \cdot az}` in 3D or :math:`\rho = \frac{1}{ax \cdot ay}` in 2D.
+        Particle density in the box given by :math:`\rho = \frac{1}{ax \cdot ay \cdot az}` in 3D,
+        or :math:`\rho = \frac{1}{ax \cdot ay}` in 2D.
 
     estimated_particles : int
         Estimated particles in the box given by :math:`N = \rho \cdot V`, where :math:`V` is the box volume (or area in 2D).
@@ -72,15 +75,15 @@ class Pointprocess:
     
     def poisson(self, seed=None, is_periodic=True):
         """
-        Generate a poisson-type point distribution in 2D/3D with/without periodic boundaries. 
+        Generate a Poisson-type point distribution in 2D/3D with/without periodic boundaries.
         The points are uncorrelated.
 
         Parameters
         ----------
         seed : int, optional
-            Random seed for reproducibility
-        
-        is_periodic : bool, default True
+            Random seed for reproducibility.
+
+        is_periodic : bool, default: True
             Condition for periodic boundaries.
 
         Returns
@@ -108,8 +111,9 @@ class Pointprocess:
         :math:`\rho` uniform in :math:`[-R, R]`, where :math:`R` is half the diagonal of the box. The intersections of all line pairs
         that lie inside the box are the points.
 
-        The number of lines :math:`N = \lfloor 2R\sqrt{\pi n}\rfloor` is chosen such that the mean number density of the points is close to
-        :math:`n` = ``self.particle_density``. The number of points itself varies between realizations.
+        The number of lines, :math:`N = \lfloor 2R\sqrt{\pi n}\rfloor`,
+        is chosen such that the mean number density of the points is close to :math:`n` = ``self.particle_density``.
+        The number of points itself varies between realizations.
 
         Such distributions are anti-hyperuniform: the number variance grows like :math:`\sigma_N^2(r) \sim r^{3}` with the window radius
         :math:`r`, i.e. :math:`S(k)` diverges as :math:`k \to 0`. The boundaries are not periodic.
@@ -127,11 +131,11 @@ class Pointprocess:
         Raises
         ------
         NotImplementedError
-            If ``is_3D`` is True.
+            If ``is_3D`` is ``True``.
 
         References
         ----------
-        S. Torquato, *Hyperuniform states of matter*, Phys. Rep. 745 (2018), Sec. 5.1.
+        \S. Torquato, *Hyperuniform states of matter*, Phys. Rep. 745 (2018), Sec. 5.1.
         """
         if seed is not None:
             np.random.seed(seed)
@@ -170,20 +174,22 @@ class Pointprocess:
 
     def rect_lattice(self, noise=0, correlation_length=0, is_periodic=True):
         """
-        Pertubed rectangular lattice in 2D or 3D. Perturbations can either be uniform for each lattice site or correlated by a correlation function. 
-        Currently correlation function is a simple gaussian with correlation length. Returns a PointDistribution object for further analysis.
-        
+        Perturbed rectangular lattice in 2D or 3D.
+        Perturbations can either be uniform for each lattice site or correlated by a correlation function.
+        Currently the correlation function is a simple Gaussian with correlation length.
+        Returns a :class:`~tostada.PointDistribution.PointDistribution` object for further analysis.
+
         Parameters
         ----------
         noise : float, default: 0
-            Un-correlated perturbations. Normalized to lattice constants.
+            Uncorrelated perturbations. Normalized to lattice constants.
 
         correlation_length : float, default: 0
             Correlation length for the perturbations. Normalized to lattice constants.
-        
+
         is_periodic : bool, default: True
             Condition for periodic boundaries.
-            
+
         Returns
         -------
         :class:`~tostada.PointDistribution.PointDistribution`
@@ -232,29 +238,31 @@ class Pointprocess:
 
     def hex_lattice(self, noise=0, is_periodic=False, stacking="ABA"):
         """
-        Pertubed hexagonal lattice in 2D/3D. Currently only uses uncorrelated noise. Returns a :class:`~tostada.PointDistribution.PointDistribution` object for further analysis. Note that only ``ax`` is used as the lattice constant, ``ay`` is ignored and ``az`` is only used for ``stacking='AAA'``.
-        
+        Perturbed hexagonal lattice in 2D/3D. Currently only uses uncorrelated noise.
+        Returns a :class:`~tostada.PointDistribution.PointDistribution` object for further analysis.
+        Note that only ``ax`` is used as the lattice constant, ``ay`` is ignored and ``az`` is only used for ``stacking='AAA'``.
+
         Parameters
         ----------
-        noise : float
-            Un-correlated perturbations. Normalized to lattice constants.
+        noise : float, default: 0
+            Uncorrelated perturbations. Normalized to lattice constants.
 
         is_periodic : bool, default: False
             Condition for periodic boundaries.
-        
+
         stacking : str, default: 'ABA'
             Controls how the hexagonal lattice is stacked along the z-axis. Will be ignored when ``self.is_3D`` is ``False``.
-            Valid options are
+            Valid options are:
 
-                - ``'ABA'``: hcp (layer spacing fixed by geometry)
+            - ``'ABA'``: hcp (layer spacing fixed by geometry)
 
-                - ``'AAA'``: columnar / hexagonally packed cylinders (layer spacing = ``self.az``)
+            - ``'AAA'``: columnar / hexagonally packed cylinders (layer spacing = ``self.az``)
 
-                - ``'ABC'``: fcc along [111].
+            - ``'ABC'``: fcc along [111].
 
         Returns
         -------
-        :class:`~tostada.PointDistribution.PointDistribution` 
+        :class:`~tostada.PointDistribution.PointDistribution`
             Perturbed hexagonal lattice points.
         """
         # Calculate number of columns and rows based on domain size and spacing
@@ -316,44 +324,47 @@ class Pointprocess:
     
     def fourier_dual_ocp(self, q_f=None, init_state=None, **kwargs):
         r"""
-        Create a fourier-dual of a one-component plasma point distribution with periodic boundaries such that its structure factor is given by 
-        
-        .. math:: 
+        Create a Fourier-dual of a one-component plasma point distribution with periodic boundaries,
+        such that its structure factor is given by
 
-            S(k) = 1 - e^{-a_x k/\pi}.
+        .. math::
 
-        where :math:`a_x` = ``self.ax``. Since :math:`S(k) \approx a_x k/\pi` for :math:`k \to 0`, the distribution is class II hyperuniform (:math:`\alpha = 1`): the number variance grows like :math:`R^{d-1} \ln(R)` `[1] <#ref-1>`__.
-        Starting from a random sequential adsorption process, obtained via :meth:`RandomSequentialAdsorption`, 
-        the positions are optimized with :meth:`reciprocal_space_optimization` until :math:`S(k)` matches the target for :math:`|k| \lt q_f`. 
-        Only implemented for 2D distributions.
+            S(k) = 1 - e^{-a_x k/\pi},
+
+        where :math:`a_x` = ``self.ax``.
+        Since :math:`S(k) \approx a_x k/\pi` for :math:`k \to 0`, the distribution is class II hyperuniform (:math:`\alpha = 1`):
+        the number variance grows like :math:`R^{d-1} \ln(R)` `[1] <#ref-1>`__.
+        Starting from a random sequential adsorption process, obtained via :meth:`RandomSequentialAdsorption`,
+        the positions are optimized with :meth:`reciprocal_space_optimization`,
+        until :math:`S(k)` matches the target for :math:`|k| \lt q_f`. Only implemented for 2D distributions.
 
         Parameters
         ----------
         q_f : float, optional
-            Largest wavenumber up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
-            Initial configuration for the optimization. If not provided, a RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
+            Initial configuration for the optimization.
+            If not provided, an RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
 
         **kwargs : dict, optional
-            Further options passed to :meth:`reciprocal_space_optimization`
+            Further options passed to :meth:`reciprocal_space_optimization`:
 
-            - **qmax** (``float``): Largest wavenumber of the tabulated target. Default: :math:`6\pi/D_0`, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is 0).
+            - ``qmax`` (float, default: :math:`6\pi/D_0`): Largest wave number of the tabulated target, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is ``0``).
 
-            - **tol** (``float``): Tolerance of the optimizer. Default: ``1e-8``.
+            - ``tol`` (float, default: ``1e-8``): Tolerance of the optimizer.
 
-            - **maxiter** (``int``): Maximum number of iterations. Default: ``150``.
+            - ``maxiter`` (int, default: ``150``): Maximum number of iterations.
 
         Returns
         -------
         :class:`~tostada.PointDistribution.PointDistribution`
             Optimized point distribution approximating the target structure factor up to :math:`q_f`.
-            
-        
+
         Raises
         ------
         NotImplementedError
-            If the distribution is 3D (``is_3D`` is True).
+            If the distribution is 3D (``is_3D`` is ``True``).
 
         References
         ----------
@@ -381,31 +392,33 @@ class Pointprocess:
 
     def ginibre(self, q_f=None, init_state=None, **kwargs):
         r"""
-        Create a Ginibre point distribution with periodic boundaries such that its structure factor is given by 
+        Create a Ginibre point distribution with periodic boundaries such that its structure factor is given by
 
         .. math::
 
             S(k) = 1 - \exp\left(-\frac{(a_x k)^2}{4\pi}\right)
 
-        Uses :meth:`reciprocal_space_optimization` to optimize the point distribution such that its structure factor matches the one above.
+        Uses :meth:`reciprocal_space_optimization` to optimize the point distribution,
+        such that its structure factor matches the one above.
         Such a distribution is class I hyperuniform (:math:`\alpha=2`). Only implemented for 2D distributions.
-        
+
         Parameters
         ----------
         q_f : float, optional
-            Largest wavenumber up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
-            Initial configuration for the optimization. If not provided, a RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
-        
+            Initial configuration for the optimization.
+            If not provided, an RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
+
         **kwargs : dict, optional
-            Further options passed to :meth:`reciprocal_space_optimization`
+            Further options passed to :meth:`reciprocal_space_optimization`:
 
-            - **qmax** (``float``): Largest wavenumber of the tabulated target. Default: :math:`6\pi/D_0`, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is 0).
-            
-            - **tol** (``float``): Tolerance of the optimizer. Default: ``1e-8``.
+            - ``qmax`` (float, default: :math:`6\pi/D_0`): Largest wave number of the tabulated target, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is ``0``).
 
-            - **maxiter** (``int``): Maximum number of iterations. Default: ``150``.
+            - ``tol`` (float, default: ``1e-8``): Tolerance of the optimizer.
+
+            - ``maxiter`` (int, default: ``150``): Maximum number of iterations.
 
         Returns
         -------
@@ -415,7 +428,7 @@ class Pointprocess:
         Raises
         ------
         NotImplementedError
-            If the distribution is 3D (``is_3D`` is True).
+            If the distribution is 3D (``is_3D`` is ``True``).
 
         References
         ----------
@@ -453,19 +466,20 @@ class Pointprocess:
         Parameters
         ----------
         q_f : float, optional
-            Largest wavenumber up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
-            Initial configuration for the optimization. If not provided, a RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
-        
+            Initial configuration for the optimization.
+            If not provided, an RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
+
         **kwargs : dict, optional
-            Further options passed to :meth:`reciprocal_space_optimization`
+            Further options passed to :meth:`reciprocal_space_optimization`:
 
-            - **qmax** (``float``): Largest wavenumber of the tabulated target. Default: :math:`6\pi/D_0`, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is 0).
-            
-            - **tol** (``float``): Tolerance of the optimizer. Default: ``1e-8``.
+            - ``qmax`` (float, default: :math:`6\pi/D_0`): Largest wave number of the tabulated target, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is ``0``).
 
-            - **maxiter** (``int``): Maximum number of iterations. Default: ``150``.
+            - ``tol`` (float, default: ``1e-8``): Tolerance of the optimizer.
+
+            - ``maxiter`` (int, default: ``150``): Maximum number of iterations.
 
         Returns
         -------
@@ -475,11 +489,11 @@ class Pointprocess:
         Raises
         ------
         NotImplementedError
-            If the distribution is 3D (``is_3D`` is True).
+            If the distribution is 3D (``is_3D`` is ``True``).
 
         References
         ----------
-        [1] \S. Torquato, *Hyperuniform states of matter*, Phys. Rep. 745 (2018), Sec. 5.1
+        [1] \S. Torquato, *Hyperuniform states of matter*, Phys. Rep. 745 (2018), Sec. 5.1.
         """
         if getattr(self, 'is_3D', False):
             raise NotImplementedError("This method is only implemented for 2D distributions.")
@@ -501,8 +515,8 @@ class Pointprocess:
 
     def hermite_gaussian(self,q_f=None,init_state=None,**kwargs):
         r"""
-        Create a hermite gaussian point distribution with periodic boundaries such that its structure factor is given by 
-        
+        Create a Hermite-Gaussian point distribution with periodic boundaries such that its structure factor is given by
+
         .. math::
 
             S(k) = 1 - v(k) \, e^{-(a_x k)^2/2},
@@ -513,28 +527,30 @@ class Pointprocess:
 
             v(k) = \lambda \sqrt{2\pi} \left[ 4 (a_x k)^4 - 12 (a_x k)^2 + 3 \right],
 
-        where :math:`\lambda` = ``lam``. Since :math:`S(k) \ge 0` is required for all :math:`k`, valid values are approximately
-        :math:`-0.129 \le \lambda \le 0.107`. In this range :math:`S(0) > 0`, i.e. the distribution is non-hyperuniform (:math:`\alpha = 0`).
+        where :math:`\lambda` = ``lam``. Since :math:`S(k) \ge 0` is required for all :math:`k`,
+        valid values are approximately :math:`-0.129 \le \lambda \le 0.107`.
+        In this range :math:`S(0) > 0`, i.e. the distribution is non-hyperuniform (:math:`\alpha = 0`).
         Only implemented for 2D distributions.
 
         Parameters
         ----------
         q_f : float, optional
-            Largest wavenumber up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
-            Initial configuration for the optimization. If not provided, a RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
-        
+            Initial configuration for the optimization.
+            If not provided, an RSA configuration will be used (``sdev_histo`` = ``0.2*self.ax`` and ``D0`` = ``0.25*self.ax``).
+
         **kwargs : dict, optional
-            Further options passed to :meth:`reciprocal_space_optimization`
+            Further options passed to :meth:`reciprocal_space_optimization`:
 
-            - **lam** (``float``): Amplitude :math:`\lambda` of the Hermite-Gaussian term in :math:`S(k)`. Default: ``1/15``.
+            - ``lam`` (float, default: ``1/15``): Amplitude :math:`\lambda` of the Hermite-Gaussian term in :math:`S(k)`.
 
-            - **qmax** (``float``): Largest wavenumber of the tabulated target. Default: :math:`6\pi/D_0`, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is 0).
-            
-            - **tol** (``float``): Tolerance of the optimizer. Default: ``1e-8``.
+            - ``qmax`` (float, default: :math:`6\pi/D_0`): Largest wave number of the tabulated target, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is ``0``).
 
-            - **maxiter** (``int``): Maximum number of iterations. Default: ``150``.
+            - ``tol`` (float, default: ``1e-8``): Tolerance of the optimizer.
+
+            - ``maxiter`` (int, default: ``150``): Maximum number of iterations.
 
         Returns
         -------
@@ -544,7 +560,7 @@ class Pointprocess:
         Raises
         ------
         NotImplementedError
-            If the distribution is 3D (``is_3D`` is True).
+            If the distribution is 3D (``is_3D`` is ``True``).
 
         References
         ----------
@@ -570,8 +586,9 @@ class Pointprocess:
     
     def reciprocal_space_optimization(self, target, Qmax, q_f=None, init_state=None, **kwargs):
         r"""
-        Create a point distribution with periodic boundaries for a prescribed structure factor. 
-        Shifts positions until :math:`S(k)` matches the target structure factor in the region :math:`q_i \lt |k| \lt q_f`. Currently is only implemented in 2D.
+        Create a point distribution with periodic boundaries for a prescribed structure factor.
+        Shifts positions until :math:`S(k)` matches the target structure factor in the region :math:`q_i \lt |k| \lt q_f`.
+        Currently only implemented in 2D.
 
         Uses :class:`~tostada.Optimization.Optimization` (L-BFGS-B) to minimize
 
@@ -585,32 +602,35 @@ class Pointprocess:
         Parameters
         ----------
         target : ~numpy.ndarray
-            Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, S(q)`, where :math:`q` has to reach at least
-            :math:`\sqrt{2} \cdot Q_\mathrm{max}`, or a 2D target of shape ``(3, n_k, n_k)`` containing :math:`q_x, q_y, S` on the grid belonging to ``Qmax``, 
+            Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, S(q)`,
+            where :math:`q` has to reach at least :math:`\sqrt{2} \cdot Q_\mathrm{max}`,
+            or a 2D target of shape ``(3, n_k, n_k)`` containing :math:`q_x, q_y, S` on the grid belonging to ``Qmax``,
             where ``n_k`` is the number of points along each axis of the 2D grid.
 
         Qmax : float
             Extent of the reciprocal-space grid on which :math:`S(\mathbf{k})` is computed.
-            Note : since pair-correlations are evaluated using structure factor, larger this value, better resolution in pair correlation (dr = 2pi/qmax).  
+            Note: Since pair correlations are evaluated using the structure factor, the larger this value,
+            the better the resolution of the pair correlation function (``dr = 2*pi/Qmax``).
 
         q_f : float, optional
-            Largest wavenumber which is optimized. Default is :math:`2\pi/a_x`.
+            Largest wave number which is optimized. If not provided, it will be set to :math:`2\pi/a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
-            Initial point distribution. If None, a random sequential adsorption configuration is generated. See :meth:`RandomSequentialAdsorption`.
+            Initial point distribution. If ``None``, a random sequential adsorption configuration is generated.
+            See :meth:`RandomSequentialAdsorption`.
 
         **kwargs : dict, optional
             Further options passed to :meth:`~tostada.Optimization.Optimization.optimize`:
 
-            - **maxiter** (``int``): Maximum number of iterations. Default: ``150``.
+            - ``maxiter`` (int, default: ``150``): Maximum number of iterations.
 
-            - **tol** (``float``): Tolerance for the optimizer. Default: ``1e-8``.
+            - ``tol`` (float, default: ``1e-8``): Tolerance for the optimizer.
 
-            - **s_trend** (``str``, `default` = ``'soft'``): Weights :math:`W(k)`. ``'soft'`` (default) emphasizes small :math:`k` with :math:`e^{-(d_\mathrm{mean} k/2)^2}`, ``'hard'`` weights all :math:`k` equally.
+            - ``s_trend`` (str, default: ``'soft'``): Weights :math:`W(k)`. ``'soft'`` (default) emphasizes small :math:`k` with :math:`e^{-(d_\mathrm{mean} k/2)^2}`, ``'hard'`` weights all :math:`k` equally.
 
-            - **g_trend** (``str``, `default` = ``'exp'``): Radial shape of the repulsion, ``'exp'`` (default), ``'linear'`` or ``'linear2'``.
+            - ``g_trend`` (str, default: ``'exp'``): Radial shape of the repulsion, ``'exp'`` (default), ``'linear'`` or ``'linear2'``.
 
-            - **masked_pos** (``ndarray``): Positions of shape ``(M, 2)`` which are kept fixed - they need to be considered for objective function (and gradients). They contribute to :math:`S(\mathbf{k})` but are not part of the returned distribution.
+            - ``masked_pos`` (:class:`~numpy.ndarray`, default: ``None``): Positions of shape ``(M, 2)`` which are kept fixed - they need to be considered for the objective function (and gradients). They contribute to :math:`S(\mathbf{k})` but are not part of the returned distribution.
 
         Returns
         -------
@@ -639,7 +659,9 @@ class Pointprocess:
 
     def RandomSequentialAdsorption(self,sdev_histo=0.06,D0=None,limit=int(1e6),substrate=None):
         r"""
-        Random Sequential Adsorption process in 2D/3D. Sequentially deposits particles based on a half-gaussian probabilistic model until a desired particle density given by ``1/(self.ax**self.ndim)`` is reached. The acceptance probability for a new particle follows the rule:
+        Random Sequential Adsorption process in 2D/3D. Sequentially deposits particles based on a half-Gaussian probabilistic model,
+        until a desired particle density given by ``1/(self.ax**self.ndim)`` is reached.
+        The acceptance probability for a new particle follows the rule:
 
         .. math::
 
@@ -663,19 +685,23 @@ class Pointprocess:
 
         Parameters
         ----------
-        sdev_histo : float, optional
-            Standard deviation of the half-Gaussian used in the probability function. Smaller the value, more likely a new particle will be rejected. Default is ``0.06`` (in the same units as ``self.ax`` (microns)).
+        sdev_histo : float, default: 0.06
+            Standard deviation of the half-Gaussian used in the probability function, in the same units as ``self.ax`` (µm).
+            The smaller the value, the more likely a new particle will be rejected.
 
-        D0 : float, optional
-            Particle diameter and therefore the minimal allowed distance between particles, in order to avoid overlaps. Default is ``None``, in which case ``self.diameter`` is used.
-        
+        D0 : float, default: None
+            Particle diameter and therefore the minimal allowed distance between particles, in order to avoid overlaps.
+            If ``None``, ``self.diameter`` is used.
+
         limit : int, default: 1e6
-            Maximum limit for the iterations. 
-            Typically, the simulation stops well under this limit but if ``sdev_histo`` is very small compared to mean interparticle distance, the simulation will reach near this limit.
-        
+            Maximum limit for the iterations.
+            Typically, the simulation stops well under this limit,
+            but if ``sdev_histo`` is very small compared to the mean inter-particle distance, the simulation will reach near this limit.
+
         substrate : :class:`~tostada.PhaseDistribution.PhaseDistribution`, optional
-            Carry out the deposition on a substrate. The substrate must be defined using :class:`~tostada.PhaseDistribution.PhaseDistribution`. The particles are forbidden from sticking in porous regions.
-            If ``None``, assumes a flat substrate with no pores/roughness.
+            Carry out the deposition on a substrate.
+            The substrate must be defined using :class:`~tostada.PhaseDistribution.PhaseDistribution`.
+            The particles are forbidden from sticking in porous regions. If ``None``, assumes a flat substrate with no pores/roughness.
 
         Returns
         -------
@@ -789,9 +815,9 @@ class Pointprocess:
         Equilibrium point distribution under an arbitrary isotropic pair potential, sampled with
         NVT Metropolis Monte Carlo in 2D/3D.
 
-        Unlike the :meth:`reciprocal-space methods <reciprocal_space_optimization>` above, which impose a target :math:`S(q)` at zero temperature,
-        this is a forward model: the interaction is prescribed and the structure is whatever that
-        interaction produces at a finite temperature ``kT``.
+        Unlike the :meth:`reciprocal-space methods <reciprocal_space_optimization>` above,
+        which impose a target :math:`S(q)` at zero temperature, this is a forward model:
+        the interaction is prescribed and the structure is whatever that interaction produces at a finite temperature ``kT``.
 
         Parameters
         ----------
@@ -817,26 +843,28 @@ class Pointprocess:
             Parameters forwarded to ``potential``, e.g. ``dict(eps=5,kappa=0.5,...)``.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
-            Starting configuration. If ``None``, a perturbed rectangular lattice is used. A lattice is
-            the safe default for a potential with a hard core: Metropolis never accepts a move that
-            creates an overlap, so a configuration that starts overlap-free stays overlap-free,
+            Starting configuration. If ``None``, a perturbed rectangular lattice is used.
+            A lattice is the safe default for a potential with a hard core: Metropolis never accepts a move that creates an overlap,
+            so a configuration that starts overlap-free stays overlap-free,
             whereas a :meth:`Poisson process <poisson>` starts with overlaps that can take many sweeps to anneal out.
-            For a soft potential (:func:`WCA <tostada.Statistics.wca_potential>`, :func:`Hertzian <tostada.Statistics.hertzian_potential>`, Gaussian-like) :meth:`self.poisson() <poisson>` is equally fine.
+            For a soft potential (:func:`WCA <tostada.Statistics.wca_potential>`,
+            :func:`Hertzian <tostada.Statistics.hertzian_potential>`, Gaussian-like) :meth:`self.poisson() <poisson>` is equally fine.
 
         external : callable, optional
-            External field ``u_ext(pos,**external_kwargs)`` acting on a single particle. Use
-            :func:`~tostada.Statistics.harmonic_potential` for a trap along one axis.
+            External field ``u_ext(pos,**external_kwargs)`` acting on a single particle,
+            where ``pos`` is an array of shape ``(3,)``.
+            Use :func:`~tostada.Statistics.harmonic_potential` for a trap along one axis.
 
         external_kwargs : dict, optional
-            Keyword arguments forwarded to :class:`~tostada.monte_carlo.MonteCarlo` constructor, see its documentation for valid arguments.
+            Keyword arguments forwarded to the :class:`~tostada.monte_carlo.MonteCarlo` constructor,
+            see its documentation for valid arguments.
 
-        is_periodic : bool, optional
-            Periodic boundaries along x and y. Default: ``True``.
+        is_periodic : bool, default: True
+            Periodic boundaries along x and y.
 
-        z_periodicity : bool, optional
+        z_periodicity : bool, default: None
             Periodic boundaries along z. If ``None``, defaults to ``self.is_3D``, so a 3D box is periodic
             in all three directions. Set ``False`` for a confined monolayer held by an external trap.
-            Default: ``None``.
 
         ndim : int, optional
             Force 2 or 3. If ``None``, uses ``self.ndim``. Set it to 3 when ``init_state`` is a distribution
@@ -849,18 +877,17 @@ class Pointprocess:
         **kwargs : dict, optional
             Forwarded to :meth:`MonteCarlo.run() <tostada.monte_carlo.MonteCarlo.run>`. The useful ones:
 
-            - **n_sweeps** (``int``): Production sweeps. Default: ``2000``.
+            - ``n_sweeps`` (int, default: ``2000``): Production sweeps.
 
-            - **n_equil** (``int``): Equilibration sweeps, the only ones during which the step size is tuned. Default: ``500``.
+            - ``n_equil`` (int, default: ``500``): Equilibration sweeps, the only ones during which the step size is tuned.
 
-            - **delta** (``float``): Trial displacement in units of ``dmean/2``. Default: ``1.0``.
+            - ``delta`` (float, default: ``1.0``): Trial displacement in units of ``dmean/2``.
 
-            - **delta_z** (``float``): Separate trial displacement along z, for confined 3D systems.
+            - ``delta_z`` (float, default: ``None``): Separate trial displacement along z, for confined 3D systems.
 
-            - **stride** (``int``): Store a configuration every ``stride`` production sweeps in ``self.mc.samples``, for
-              ensemble averages of :math:`S(q)` or :math:`g(r)`.
+            - ``stride`` (int, default: ``0``): Store a configuration every ``stride`` production sweeps in ``self.mc.samples``, for ensemble averages of :math:`S(q)` or :math:`g_2(r)`.
 
-            - **report_every** (``int``): Print energy and acceptance every this many sweeps. ``0`` silences it.
+            - ``report_every`` (int, default: ``500``): Print energy and acceptance every this many sweeps. ``0`` silences it.
 
         Returns
         -------
