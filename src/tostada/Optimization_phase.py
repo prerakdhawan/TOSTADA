@@ -17,31 +17,32 @@ class Optimization_phase:
     Distribution : ~tostada.PhaseDistribution.PhaseDistribution
         The phase distribution object whose image will be optimized. Can be 2D or 3D.
 
-    q_f : float, optional
-        Exclusion zone radius. Required if ``weights`` is ``None``. Default is ``None``. If ``weights`` is given,
+    q_f : float, default: None
+        Exclusion zone radius. Required if ``weights`` is ``None``. If ``weights`` is given,
         ``q_f`` does not enter the objective and is only used for the diagnostic values ``max_chi_zone`` and ``chi_ratio``.
         A ``ValueError`` is raised if the zone covers 95 % or more of the modes.
 
-    Target : ~numpy.ndarray or callable, optional
-        Target spectral density. Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)`` with :math:`\mathbf{q} = 0` in the center,
+    Target : ~numpy.ndarray or callable, default: None
+        Target spectral density in pixel units.
+        Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)`` with :math:`\mathbf{q} = 0` in the center,
         or a callable that takes the array of :math:`|\mathbf{q}|` and returns such an array. If ``None``, the target is zero.
-        Default is ``None``.
 
-    s_trend : str, optional
-        Mask type for the weights in reciprocal space, only used if ``weights`` is ``None``. If ``'soft'``, gives a smooth :math:`w(q)`.
-        Default is ``'hard'`` (:math:`w(q)` is 1 or 0 in the ROI).
+    s_trend : str, default: 'hard'
+        Mask type for the weights in reciprocal space, only used if ``weights`` is ``None``.
+        With ``'hard'``, :math:`w(q)` is 1 inside the exclusion zone and 0 outside, see :meth:`w_stealthy`.
+        With ``'soft'``, it decays as :math:`e^{-(q/q_f)^2}` inside the zone, see :meth:`w_soft`.
 
-    filter_radius : float, optional
+    filter_radius : float, default: None
         Width :math:`\sigma` of the Gaussian filter applied to the image, in the length units of ``resolution``.
-        Default is ``None`` (no filter). Larger values give larger features in the final structure,
+        If ``None``, no filter is applied. Larger values give larger features in the final structure,
         but it is not a strict minimum feature size. After filtering,
         the contrast is rescaled by a fixed factor determined from the initial image and the values are clipped to ``[0, 1]``.
 
-    weights : ~numpy.ndarray or callable, optional
+    weights : ~numpy.ndarray or callable, default: None
         Weights for the reciprocal-space optimization.
         Array of shape ``(Nx, Ny)`` or ``(Nx, Ny, Nz)`` with :math:`\mathbf{q} = 0` in the center,
         or a callable that takes the array of :math:`|\mathbf{q}|` and returns such an array.
-        Default is ``None`` (built from ``q_f`` and ``s_trend``).
+        If ``None``, they are built from ``q_f`` and ``s_trend``.
 
     Attributes
     ----------
@@ -65,7 +66,7 @@ class Optimization_phase:
     ndim : int
         Dimension of the distribution, same as ``Distribution.ndim``.
 
-    Q_feature : ~jax.Array or None
+    Q_feature : jax.Array or None
         Gaussian filter kernel :math:`e^{-(|\mathbf{q}| R)^2 / 2}` in Fourier space with :math:`R` = ``filter_radius``.
         Same shape as the image. ``None`` if ``filter_radius`` is ``None``.
     """
@@ -102,10 +103,12 @@ class Optimization_phase:
         ----------
         q_f : float
             Suppress below this value.
+
         q_hi : float
             Weakly suppress above this value.
-        w_hi : float, optional
-            Weight above ``q_hi``. Default is ``0.05``.
+
+        w_hi : float, default: 0.05
+            Weight above ``q_hi``.
 
         Returns
         -------
@@ -217,14 +220,16 @@ class Optimization_phase:
         ----------
         x : ~numpy.ndarray
             Values in ``[0, 1]``.
-        beta : float, optional
-            Steepness of the step. Default is ``10.0``.
-        x0 : float, optional
-            Position of the step. Default is ``0.5``.
+
+        beta : float, default: 10.0
+            Steepness of the step.
+
+        x0 : float, default: 0.5
+            Position of the step.
 
         Returns
         -------
-        ~jax.Array
+        jax.Array
             Projected values in ``[0, 1]``, same shape as ``x``.
         """
         return (jnp.tanh(beta * x0) + jnp.tanh(beta * (x - x0))) / (jnp.tanh(beta * x0) + jnp.tanh(beta * (1.0 - x0)))
@@ -286,7 +291,7 @@ class Optimization_phase:
         r"""
         Optimize the phase distribution image towards a target spectral density.
 
-        The image :math:`\rho` is optimized so that its spectral density :math:`\tilde{\chi}(\mathbf{q})` 
+        The image :math:`\rho` is optimized so that its spectral density :math:`\tilde{\chi}(\mathbf{q})`
         matches ``self.Target`` :math:`T(\mathbf{q})` in the exclusion zone :math:`|\mathbf{q}| \leq q_f` (or as defined by ``weights``).
 
         The objective function :math:`\phi` is defined as
@@ -315,44 +320,44 @@ class Optimization_phase:
 
         Parameters
         ----------
-        target_volume : float, optional
-            Target volume fraction :math:`v` of phase 1. Default is ``0.5``.
+        target_volume : float, default: 0.5
+            Target volume fraction :math:`v` of phase ``1``.
 
-        binarize : bool, optional
-            If ``True``, a tanh projection with increasing steepness pushes the pixel values towards 0 and 1. Default is ``True``.
+        binarize : bool, default: True
+            If ``True``, a tanh projection with increasing steepness pushes the pixel values towards 0 and 1.
 
-        tol : float, optional
-            Target value of the spectral term in the last stage. As long as the term is larger, L-BFGS-B is restarted,
-            at most ``tol_rounds`` times. Default is ``None`` (no restarts).
+        tol : float, default: None
+            Target value of the spectral term in the last stage, including the factor :math:`1 / [v (1 - v)]^2`
+            (as ``current_obj`` in ``self.history``). As long as the term is larger, L-BFGS-B is restarted,
+            at most ``tol_rounds`` times. If ``None``, there are no restarts.
 
-        effort : float, optional
+        effort : float, default: 1.0
             Scales the maximum number of iterations: ``int(200 * effort)`` per stage and ``int(300 * effort)`` in the last stage.
-            Default is ``1.0``.
 
         **advanced : dict, optional
             Additional options for the optimizer:
 
-            - **beta_start**, **beta_end**, **beta_growth** (``float``): initial and maximum steepness of the projection, and the factor between stages. Defaults are ``1.0``, ``500.0`` and ``2.0`` (which results in 10 stages).
+            - ``beta_start``, ``beta_end``, ``beta_growth`` (float, default: ``1.0``, ``500.0``, ``2.0``): Initial and maximum steepness of the projection, and the factor between stages. The defaults result in 10 stages.
 
-            - **gamma_min**, **gamma_end** (``float``): grayscale coefficient :math:`\gamma_k` in the first and last stage. Defaults are ``0.01`` and ``0.05``.
+            - ``gamma_min``, ``gamma_end`` (float, default: ``0.01``, ``0.05``): Grayscale coefficient :math:`\gamma_k` in the first and last stage.
 
-            - **lam_v** (``float``): volume fraction coefficient :math:`\lambda_v`. Default is ``10.0``.
+            - ``lam_v`` (float, default: ``10.0``): Volume fraction coefficient :math:`\lambda_v`.
 
-            - **n_stages** (``int``): number of optimization stages if ``binarize`` is ``False``. Default is ``6``.
+            - ``n_stages`` (int, default: ``6``): Number of optimization stages if ``binarize`` is ``False``.
 
-            - **maxcor** (``int``): memory size of L-BFGS-B. Default is ``5``.
+            - ``maxcor`` (int, default: ``5``): Memory size of L-BFGS-B.
 
-            - **tol_rounds** (``int``): maximum number of restarts for ``tol``. Default is ``20``.
+            - ``tol_rounds`` (int, default: ``20``): Maximum number of restarts for ``tol``.
 
-            - **hard_threshold** (``bool``): set the final image to exactly 0 or 1. Default is the value of ``binarize``.
+            - ``hard_threshold`` (bool, default: ``binarize``): Set the final image to exactly ``0`` or ``1``.
 
         Returns
         -------
         phase_opt : ~tostada.PhaseDistribution.PhaseDistribution
             Optimized phase distribution with the same ``resolution`` and ``shape`` as the initial image.
             If ``hard_threshold`` is ``True``,
-            the ``round(target_volume * N)`` largest pixels (``N`` is the number of pixels) are set to 1
-            and all other pixels are set to 0.
+            the ``round(target_volume * N)`` largest pixels (``N`` is the number of pixels) are set to ``1``
+            and all other pixels are set to ``0``.
 
             Furthermore, the following attributes are set:
 
@@ -360,7 +365,7 @@ class Optimization_phase:
 
             - ``self.result``: the result of the last L-BFGS-B run.
 
-            - ``self.history``: list with one dictionary per stage, with the keys ``stage``, ``beta``, ``gamma``, ``current_obj`` (spectral term), ``maxiter`` (number of iterations done), ``restarts``, ``M_nd`` (grayness in percent), ``vf``, ``vf_drift`` (deviation from ``target_volume``), ``max_chi_zone`` and ``chi_ratio`` (maximum of :math:`\tilde{\chi}` in the exclusion zone).
+            - ``self.history``: list with one dictionary per stage, with the keys ``stage``, ``beta``, ``gamma``, ``current_obj`` (spectral term), ``maxiter`` (number of iterations done), ``restarts``, ``M_nd`` (grayness in percent), ``vf``, ``vf_drift`` (deviation from ``target_volume``), ``max_chi_zone`` (maximum of :math:`\tilde{\chi}` in the exclusion zone) and ``chi_ratio`` (``max_chi_zone`` divided by the mean of :math:`\tilde{\chi}`).
         """
         if set(advanced) - set(self._DEFAULTS):
             raise TypeError(f"unknown option(s): {sorted(set(advanced)-set(self._DEFAULTS))}") 
