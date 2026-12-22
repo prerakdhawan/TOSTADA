@@ -62,7 +62,6 @@ class Optimization:
     and :math:`r_{ij}` is the distance between particles :math:`i` and :math:`j` (using minimum image convention).
     :math:`w(r)` is the pair weight defined by :meth:`weights_gterm`.
     :meth:`optimize` uses a table :math:`V(r)` instead, which is a band-limited version of :math:`w(r)`.
-    TODO: make V(r) independant of Qmax
 
     The objective function together with its gradient is passed to the optimizer :class:`jaxopt.ScipyMinimize` in :meth:`optimize`.
 
@@ -96,6 +95,13 @@ class Optimization:
 
     q_i : float
         Lower limit of the ROI. Initialized to :math:`q_i = \frac{\pi}{L_x}` where :math:`L_x` = ``Distribution.BoxSize[0]``.
+
+    state : ``ScipyMinimizeInfo``
+        State of the solver of :class:`jaxopt.ScipyMinimize`. The value :math:`\varphi` of the objective function at the optimized positions is ``state.fun_val``.
+        Further attributes are e.g. ``state.success`` and the number of function evaluations ``state.num_fun_eval``. Will be set by :meth:`optimize`.
+
+    opt_positions : ~numpy.ndarray
+        Array of shape ``(N, 2)`` containing the optimized positions of the scatterers, bound to the box ``[-L/2, L/2]`` in x and y. Will be set by :meth:`optimize`.
     """
     def __init__(self,Distribution,Qmax=100,Target=None):
         self.Distribution = Distribution
@@ -485,7 +491,7 @@ class Optimization:
         q_f2 : float, optional
             Maximum :math:`q` value along the y direction. If ``None``, uses ``q_f``. Only used if ``mode`` = ``'rect'``.
 
-        mode : str, default: ``'radial'``
+        mode : str, default: 'radial'
             Shape of the ROI in the reciprocal space. Currently allowed inputs are ``'radial'`` and ``'rect'``.
 
         s_trend : str, optional
@@ -504,7 +510,7 @@ class Optimization:
 
         Returns
         -------
-        idx : ~jax.Array
+        idx : jax.Array
             Array of shape ``(M,)`` containing indices into the flattened :math:`S(q)` grid. Will also be saved in ``self.kroi``.
         """
         bsf = kwargs.get('batch_size_fac', 100)
