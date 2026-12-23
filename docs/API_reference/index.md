@@ -523,7 +523,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Postprocess_fields.backscattered_efficiencies
     .. automethod:: Postprocess_fields.transmitted_efficiencies
 ```
--->
+
 
 ### Saving MEEP fields
 
@@ -539,7 +539,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Save_meepfields.create_dataset
     .. automethod:: Save_meepfields.save_fluxes
 ```
-
+-->
 
 ## Visualize
 
