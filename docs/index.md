@@ -1,5 +1,6 @@
 # TOolkit for Spatially TAilored Disordered Arrangement (TOSTADA)
 
+
 ```{include} ../README.md
 :start-after: <!-- indroduction-start -->
 :end-before: <!-- indroduction-end -->
@@ -37,8 +38,16 @@ installation/index
 
 physics/disordered_states
 Metrics <physics/metrics>
-Distribution from reciprocal space statistics <physics/distribution_from_reciprocal>
+Generation of distributions <physics/distribution_from_reciprocal>
 Export/Import of distributions <physics/export_import_distributions>
+```
+
+```{toctree}
+:hidden:
+:maxdepth: 5
+:caption: Tutorials
+
+tutorials/index
 ```
 
 ```{toctree}
@@ -46,8 +55,7 @@ Export/Import of distributions <physics/export_import_distributions>
 :maxdepth: 5
 :caption: API
 
-tutorials/index
-API reference <API_reference/index>
+API Reference <API_reference/index>
 ```
 
 ## Notation
