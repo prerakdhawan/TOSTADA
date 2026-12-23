@@ -32,8 +32,6 @@ The core classes for studying these distributions are:
 .. autoclass:: Pointprocess
 ```
 
-#### Generate point distributions
-
 ```{eval-rst}
     .. currentmodule:: tostada.pointprocess
 
@@ -41,15 +39,9 @@ The core classes for studying these distributions are:
     .. automethod:: Pointprocess.hex_lattice
     .. automethod:: Pointprocess.poisson
     .. automethod:: Pointprocess.hyperplane_intersection
-    .. automethod:: Pointprocess.fourier_dual_ocp
-    .. automethod:: Pointprocess.ginibre
-    .. automethod:: Pointprocess.anti_hyperuniform
-    .. automethod:: Pointprocess.hermite_gaussian
-    .. automethod:: Pointprocess.reciprocal_space_optimization
     .. automethod:: Pointprocess.RandomSequentialAdsorption
     .. automethod:: Pointprocess.metropolis
 ``` 
-
 
 ### Phaseprocess
 
@@ -58,8 +50,6 @@ The core classes for studying these distributions are:
 
 .. autoclass:: Phaseprocess
 ```
-
-#### Generate phase distributions
 
 ```{eval-rst}
     .. currentmodule:: tostada.phaseprocess
@@ -101,6 +91,18 @@ The core classes for studying these distributions are:
     .. autofunction:: minimum_image
     .. autofunction:: wrap_coordinates
 ```
+
+### Reciprocal-space optimized processes
+
+```{eval-rst}
+    .. currentmodule:: tostada.pointprocess
+
+    .. automethod:: Pointprocess.reciprocal_space_optimization
+    .. automethod:: Pointprocess.fourier_dual_ocp
+    .. automethod:: Pointprocess.ginibre
+    .. automethod:: Pointprocess.anti_hyperuniform
+    .. automethod:: Pointprocess.hermite_gaussian
+``` 
 
 ## Analysing distributions
 
