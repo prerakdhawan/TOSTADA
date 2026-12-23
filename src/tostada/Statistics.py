@@ -371,8 +371,10 @@ def dmean_from_qpeak(array,factor=2/np.sqrt(3)):
     dmean : float
         Mean center-to-center distance of objects/pores.
     """
-    array = array[~(np.isnan(array).any(axis=1))]
-    q_peak = array[np.argmax(array[:,1]),0]
+    array = array[(np.isnan(array)==False)[:,0]]
+    max_value = np.max(array[:,1])
+    index = np.argmax(array[:,1])
+    q_peak = array[:,0][index]
     dmean = factor * (2*np.pi/q_peak)
     return float(dmean)
 

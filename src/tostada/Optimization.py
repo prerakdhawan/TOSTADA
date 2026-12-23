@@ -745,16 +745,6 @@ class Optimization:
             grads = grads + gw*gg
         return phi, grads
 
-    def finite_diff_grad(func, pos, D0, q_i, qmax,epsilon=1e-3): #1e-5 is too small.
-        grad_approx = jnp.zeros_like(pos)
-        for i in range(len(pos)):
-            pos_fwd = pos.at[i].add(epsilon)
-            pos_bwd = pos.at[i].add(-epsilon)
-            f_fwd = func(pos_fwd, D0, q_i, qmax)
-            f_bwd = func(pos_bwd, D0, q_i, qmax)
-            grad_approx = grad_approx.at[i].set((f_fwd - f_bwd) / (2 * epsilon))
-        return grad_approx
-
     def interpolate_Target1D(self,Sq_target,**kwargs):
         r"""
         Interpolate the 1D target function to a 2D grid. Assumes isotropy in reciprocal space.
