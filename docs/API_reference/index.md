@@ -335,7 +335,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Optimization_phase.w_soft
 ```
 
-## Physics solvers
+## Physics solver
 
 ### PhaseField
 
@@ -374,6 +374,8 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: PhaseField.initialize_lattice
     .. automethod:: PhaseField.initialize_lattice_2
 ```
+
+<!--
 
 ### LatticeParticleMethod
 
@@ -466,6 +468,8 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: homogenization_results.get_angular_properties
     .. automethod:: homogenization_results.directional_properties
 ```
+
+-->
 
 ## MEEP
 
