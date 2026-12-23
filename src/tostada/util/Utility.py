@@ -9,7 +9,7 @@ from scipy.interpolate import interp1d,RegularGridInterpolator
 
 #import color_system as csys
 
-def read_file(folder_path, keyword, N=0):
+def read_file(folder_path, keyword, N=0,**kwargs):
     """
     Reads the Nth file from folder_path with the given keyword. If no keyword and/or N is passed, the 0th file from the folder is picked. 
     Makes it convenient to read files generated from a parametric study. Loading is according to the file extension. 
@@ -38,11 +38,11 @@ def read_file(folder_path, keyword, N=0):
     ext = os.path.splitext(selected_file)[1].lower()
     
     if ext == '.npy':
-        image = np.load(image_path)
+        image = np.load(image_path,**kwargs)
     elif ext == '.npz':
-        image = np.load(image_path,allow_pickle=True)  # returns a NpzFile object
+        image = np.load(image_path,allow_pickle=True,**kwargs)  # returns a NpzFile object
     elif ext == '.csv':
-        image = np.loadtxt(image_path, delimiter=',')
+        image = np.loadtxt(image_path, **kwargs)
     elif ext in ('.tif', '.tiff'):
         image = tiff.imread(image_path)
     elif ext in ('.png','.jpg','.jpeg'):
@@ -53,17 +53,6 @@ def read_file(folder_path, keyword, N=0):
     else:
         raise ValueError(f"Unsupported file format: {ext}")    
     return image, selected_file
-
-def save_distribution(filename):
-    with open(filename+'.pkl', 'wb') as f:
-        pickle.dump(f)
-    print ('File saved with filename {f}'.format(filename+'.pkl'))
-
-def load_distribution(filename):
-    with open(filename+'.pkl', 'rb') as f:
-        return pickle.load(f)
-    print ('File loaded with filename {f}'.format(filename+'.pkl'))
-
 
 class Spectrum:
     def __init__(self, wavelength, spectra, distribution=None,kmax=50,form_factor=None):
