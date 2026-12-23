@@ -91,10 +91,21 @@ class PhaseField:
         Is the phase distribution in 3D or 2D. Default: False (ndim=2D)
     resolution : float, optional
         Resolution of each pixel in microns. Default: 0.01 microns
+        Enters the dynamics only when scheme='semi_implicit'; see `scheme`.
     seed : int, optional, optional
         Seed for the random initialization. Change for different outcomes.
     initial_state : ndarray, optional
         Initialized state. If None, creates a random one with self.seed
+    scheme : {'euler', 'semi_implicit'}, optional
+        Time integrator. 
+        'semi_implicit' is spectral: wavevectors are built from `resolution`. gamma, q0 and D are in physical units (per micron), 
+        and the stiff linear term is treated implicitly, allowing a ~100x larger dt.
+        'euler' is the legacy explicit path. Its Laplacian is the 5-point stencil with unit grid spacing,
+        so `resolution` does NOT enter the dynamics and every length-carrying parameter is in PIXELS: 
+        gamma/resolution**2 and D/resolution**2 reproduce a physical run, and the interface width is sqrt(gamma) pixels, not microns.  
+        For the Swift-Hohenberg/PFC family q0 is in rad/pixel and the quench depth enters as r/q0**4, so the two schemes agree only at q0 = 1. 
+        Use 'semi_implicit' for quantitative work in physical units.  
+        Default: 'euler'.
     """
     def __init__(
         self,
@@ -157,6 +168,7 @@ class PhaseField:
             Phase field as a 2D/3D cupy array
         gamma : float
             Controls the spatial width of the transition regions between different phases. 
+            In pixels**2: this route uses a unit-spacing Laplacian. See `scheme`.
         a : float, optional
             Parameter controlling the quadratic term in the double-well potential of the local free energy. Default : -1.0
         b : float, optional
