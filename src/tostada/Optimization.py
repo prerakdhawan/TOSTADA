@@ -12,24 +12,108 @@ from jaxopt import LBFGS,ScipyMinimize
 from scipy.special import j0
 jax.config.update("jax_enable_x64", True)
 
-class Optimization: 
-    """
-    Constructs an optimizer class for a reciprocal-space optimization. Currently only implemented for PointDistribution and in 2D.
+class Optimization:
+    r"""
+    Constructs an optimizer class for a reciprocal-space optimization.
+    Tunes the positions of the distribution to match a target structure factor in the specified masked region of interest (ROI)
+    :math:`q_i < |q| < q_f` while avoiding overlap in real space (:math:`G_2(r) = 0` for :math:`r <` ``D0``).
+
+    The optimizer is L-BFGS-B based using :class:`jaxopt.ScipyMinimize`.
+    The objective function :math:`\varphi` is given by
+
+    .. math::
+
+        \varphi = \begin{cases}
+        \varphi_S + g_{\text{weight}} \varphi_g, & \text{if D0} > 0 \\
+        \varphi_S, & \text{if D0} = 0
+        \end{cases}
+
+    where :math:`\varphi_S` is the structure factor matching term,
+    :math:`\varphi_g` is the pair-correlation term and :math:`g_{\text{weight}}` is its weight
+    (keyword argument ``g_weight`` of :meth:`objective_and_grad`, default ``1``).
+    :math:`\varphi_S` is the weighted mean-square error between the computed structure factor :math:`\tilde{S}(\mathbf{q})`
+    and the target :math:`T(\mathbf{q})` in the ROI:
+
+    .. math::
+
+        \varphi_S = \frac{\sum_{\mathbf{q}} W_{\mathbf{q}} \left( \tilde{S}(\mathbf{q}) - T(\mathbf{q}) \right)^2}{\sum_{\mathbf{q}} W_{\mathbf{q}}}
+
+    The gradient of :math:`\varphi_S` with respect to the positions :math:`\mathbf{r}_i` is given by
+
+    .. math::
+
+        \frac{\partial \varphi_S}{\partial \mathbf{r}_i}
+        = -\frac{2}{N} \sum_{\mathbf{q}} \mathbf{q}\, f_{\mathbf{q}}
+        \left( A_{\mathbf{q}} \sin(\mathbf{q}\cdot\mathbf{r}_i) - B_{\mathbf{q}} \cos(\mathbf{q}\cdot\mathbf{r}_i) \right),
+        \qquad
+        f_{\mathbf{q}} = \frac{2 W_{\mathbf{q}} \left( \tilde{S}_{\mathbf{q}} - T_{\mathbf{q}} \right)}
+        {\sum_{\mathbf{q}'} W_{\mathbf{q}'}}
+
+    with :math:`A_{\mathbf{q}} = \sum_{j} \cos(\mathbf{q}\cdot\mathbf{r}_j)`,
+    :math:`B_{\mathbf{q}} = \sum_{j} \sin(\mathbf{q}\cdot\mathbf{r}_j)` (sums over all :math:`N` particles)
+    and :math:`\tilde{S}_{\mathbf{q}} = \tilde{S}(\mathbf{q}) = (A_{\mathbf{q}}^2 + B_{\mathbf{q}}^2)/N`.
+
+    The pair-correlation term :math:`\varphi_g` and its gradient are given by
+
+    .. math::
+
+        \varphi_g = \frac{1}{N} \sum_{i \neq j} w(r_{ij}) = \frac{2}{N} \sum_{i < j} w(r_{ij}), \qquad
+        \frac{\partial \varphi_g}{\partial \mathbf{r}_i}
+        = \frac{2}{N} \sum_{j \neq i} w'(r_{ij}) \, \frac{\mathbf{r}_i - \mathbf{r}_j}{r_{ij}}
+
+    where :math:`N` is the number of particles (including the ``N_masked`` ones, see :meth:`optimize` for details)
+    and :math:`r_{ij}` is the distance between particles :math:`i` and :math:`j` (using minimum image convention).
+    :math:`w(r)` is the pair weight defined by :meth:`weights_gterm`.
+    :meth:`optimize` uses a table :math:`V(r)` instead, which is a band-limited version of :math:`w(r)`.
+
+    The objective function together with its gradient is passed to the optimizer :class:`jaxopt.ScipyMinimize` in :meth:`optimize`.
+
+    Currently only implemented for 2D.
+    For optimization of a :class:`~tostada.PhaseDistribution.PhaseDistribution` refer to
+    :class:`~tostada.Optimization_phase.Optimization_phase`.
+
+    Parameters
+    ----------
+    Distribution : :class:`~tostada.PointDistribution.PointDistribution`
+        The :class:`~tostada.PointDistribution.PointDistribution` object,
+        whose positions are optimized to match the target structure factor.
+
+    Qmax : float, default: 100
+        Maximum :math:`q` of the q-grid on which :math:`\tilde{S}(q)` is computed (once, in :meth:`build_roi`).
+        It also limits the wave vectors from which the pair weight :math:`V(r)` is built (band limit):
+        the higher ``Qmax``, the better :math:`V(r)` resembles :math:`w(r)`, but the slower :meth:`build_roi`.
+        Note that ``Qmax`` must be larger than the maximum :math:`q` in the target :math:`T(q)`, i.e., :math:`q_f`.
+
+    Target : ~numpy.ndarray, optional
+        Target structure factor of the shape ``(3, n_qy, 2*n_qx - 1)`` to be matched.
+        It is on the same grid as :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`,
+        i.e. :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]`.
+        If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
+        A 1D target can be interpolated to this grid with :meth:`interpolate_Target1D`.
+
+    Attributes
+    ----------
+    init_positions : ~numpy.ndarray
+        Array of shape ``(N, 2)`` containing the initial positions of the scatterers before optimization.
+
+    D0 : float
+        Distance to which the pair correlation function :math:`G_2(r)` is required to be zero.
+        Will be initialized to ``Distribution.diameter`` by the constructor.
+
+    q_i : float
+        Lower limit of the ROI. Initialized to :math:`q_i = \frac{\pi}{L_x}` where :math:`L_x` = ``Distribution.BoxSize[0]``.
+
+    results : ``OptStep``
+        Result of the solver :class:`jaxopt.ScipyMinimize`, with the fields ``params`` and ``state``.
+        The value :math:`\varphi` of the objective function at the optimized positions is ``results.state.fun_val``.
+        Further attributes are e.g. ``results.state.success`` and the number of function evaluations ``results.state.num_fun_eval``.
+        Will be set by :meth:`optimize`.
+
+    opt_positions : ~numpy.ndarray
+        Array of shape ``(N, 2)`` containing the optimized positions of the scatterers, bound to the box ``[-L/2, L/2]`` in x and y.
+        Will be set by :meth:`optimize`.
     """
     def __init__(self,Distribution,Qmax=100,Target=None):
-        """
-        Parameters
-        ----------
-        Distribution : obj
-            The PointDistribution object whose positions need to be tuned.
-        
-        Qmax : float
-            Maximum Q for which Sq needs to be computed.
-        
-        Target : ndarray, optional
-            Target to be matched for optimization. If None, uses simply S(q). If 1D, uniformly interpolates to a 2D grid.
-        
-        """
         self.Distribution = Distribution
         self.init_positions = self.Distribution.positions[:,:-1] #Positions before the optimization. z-coordinate ignore currently
         self.Target = Target
@@ -38,30 +122,72 @@ class Optimization:
         self.q_i = 0.5*2*jnp.pi/self.Distribution.BoxSize[0]
 
     def optimize(self, q_f, maxiter=1000, tol=1e-8, D0=None, positions=None, masked_pos=None, mask_mode = 'radial',**kwargs):
-        """
-        Optimizes the positions of the scatterers to the input Target. 
-        
+        r"""
+        Optimizes the positions of the scatterers to the input ``Target``.
+        Constructs a :class:`jaxopt.ScipyMinimize` object with the objective function and its gradient
+        (see :class:`Optimization` for details) and runs the optimization.
+
+        The ROI is built with :meth:`build_roi` only at the first call.
+        Later calls reuse it, so changes of ``Target``, ``q_f``, ``D0``, ``mask_mode``, ``g_trend``
+        and ``s_trend`` have no effect on the ROI
+        (and the overlap table) of an existing object. Create a new :class:`Optimization` object instead.
+
         Parameters
         ----------
         q_f : float
-            Maximum q value in the masked region. If Target=None, S( q_i < q < q_f ) = 0 (Stealthy HuD)
-        maxiter : int, optional
-            Maximum value till which the optimization needs to be run. Default : 1000
-        tol : float, optional
-            Tolerance for the optimization. Default : 1e-8
+            Maximum :math:`q` value in the ROI :math:`q_i < |q| < q_f`.
+            If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
+
+        maxiter : int, default: 1000
+            Maximum number of iterations of the L-BFGS-B optimizer.
+
+        tol : float, default: 1e-8
+            Tolerance passed to the L-BFGS-B optimizer as function tolerance ``ftol`` and gradient tolerance ``gtol``.
+            The optimization stops if the reduction of :math:`\varphi` in one iteration, divided by :math:`\max(|\varphi|, 1)`,
+            is below ``tol`` (for :math:`|\varphi| < 1` this is the absolute reduction),
+            or if the largest component of the (projected) gradient is below ``tol``.
+
         D0 : float, optional
-            Distance to which the pair-correlation is required to be zero. Currently used for avoiding overlap. 
-            If None, uses self.diameter. If D0=0, the optimization is un-constrained (no overlap/aggregation constraint).
-        positions : ndarray, optional
-            Specific positions that need to be optimized. If None, uses positions from self.Distribution. If None, uses self.positions
-        masked_pos : ndarray, optional
-            Positions that need to be considered for objective function (and gradients) but that are fixed during optimization. Default : None
-        mask_mode : bool, optional
-            Shape of the ROI in the reciprocal space. Currently allowed inputs are 'radial' and 'square'. Default : 'radial'
-        **kwargs
-            - **q_f2** (`float, optional`): q_f along the y direction.
-            - **g_trend** (`str, optional`): Trends for pair-correlation weights. Possible inputs: 'linear' (1-r/D) and 'exp' (exp(-r/D)^2)
-            - **s_trend** (`str, optional`): Trends for structure factor weights. Possible inputs: 'hard' (hard mask for S(q_i<q<q_f)) and 'soft' (soft mask for S(q_i<q<q_f))
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. Currently used for avoiding overlap.
+            If ``None``, uses ``self.D0``. If ``D0`` = ``0``, the optimization is unconstrained (no overlap/aggregation constraint).
+
+        positions : ~numpy.ndarray, optional
+            Array of shape ``(N, 2)`` containing the positions that need to be optimized (without the ``masked_pos``).
+            If ``None``, uses positions from ``self.Distribution``.
+
+        masked_pos : ~numpy.ndarray, default: None
+            Array of shape ``(N_masked, 2)`` containing positions that need to be considered for objective function (and gradients)
+            but that are fixed during optimization.
+
+        mask_mode : str, default: 'radial'
+            Shape of the ROI in the reciprocal space. Currently allowed inputs are ``'radial'`` and ``'rect'``.
+
+        **kwargs : dict, optional
+            Additional keyword arguments. Valid arguments are:
+
+            - ``q_f2`` (float, default: ``None``): ``q_f`` along the y direction.
+
+            - ``chunk_size`` (int, default: ``0``): Number of q-points to be evaluated in each chunk. Passed to :meth:`objective_and_grad`. ``0`` means no chunking.
+
+            - ``g_trend`` (str, default: ``'linear'``): Shape of the pair-correlation weights :math:`w(r)`, see :meth:`weights_gterm` for valid inputs.
+
+            - ``g_weight`` (float, default: ``1.0``): Prefactor of the pair-correlation term :math:`\varphi_g` in the objective function.
+
+            - ``D0g`` (float, default: ``D0``): Distance passed as ``D0`` to :meth:`overlap_and_grad` instead of ``D0``. With the table :math:`V(r)` it only sets the softening of the distance for :math:`r \to 0`, the shape of :math:`V(r)` is determined by ``D0`` in :meth:`build_roi`.
+
+            - ``s_trend`` (str, default: ``'hard'``): Shape of the weights :math:`W_{\mathbf{q}}` of the structure factor term :math:`\varphi_S`, see :meth:`weights_sterm` for valid inputs.
+
+        Returns
+        -------
+        state : ``ScipyMinimizeInfo``
+            State of the solver of :class:`jaxopt.ScipyMinimize`.
+            The value :math:`\varphi` of the objective function at the optimized positions is ``state.fun_val``.
+            Further attributes are e.g. ``state.success`` and the number of function evaluations ``state.num_fun_eval``.
+            Will be saved in ``self.results.state``.
+
+        optimized : ~numpy.ndarray
+            Array of shape ``(N, 2)`` containing the optimized positions of the scatterers, bound to the box ``[-L/2, L/2]`` in x and y.
+            Will be saved in ``self.opt_positions``.
         """
         inputs = self.init_positions.flatten() if positions is None else positions.flatten()
         D0 = self.D0 if D0 is None else D0
@@ -86,9 +212,39 @@ class Optimization:
         return result.state, optimized 
 
     def objective_with_custom_grad(self,inputs,D0,**kwargs):
-        """
-        Returns the value of the objective function along with its gradient. 
-        Gradient is computed using a custom function (only implemented for PointDistribution currently)
+        r"""
+        Returns the objective function :math:`\varphi`
+        and its gradient :math:`\frac{\partial \varphi}{\partial \mathbf{r}_i}` for the optimizer.
+
+        Wrapper around :meth:`objective_and_grad` that is passed to the optimizer in :meth:`optimize`. It uses the ROI
+        and the masked positions stored in ``self`` (``self.KX_roi``, ``self.KY_roi``, ``self.T_roi``, ``self.masked_pos``),
+        so :meth:`optimize` must have been called before. It also increases the ``self.current_iter`` counter
+        (L-BFGS-B can evaluate more than once per iteration, therefore it can be larger than ``maxiter``)
+        and prints the current objective and the summed absolute gradient every fifth ``self.current_iter``.
+
+        Parameters
+        ----------
+        inputs : ~numpy.ndarray
+            Positions to be optimized.
+            Array of shape ``(N_pos, 2)`` or its flattened form ``(2*N_pos,)`` in the form ``[x_0, y_0, x_1, y_1, ...]``,
+            as passed by the optimizer.
+
+        D0 : float
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. Currently used for avoiding overlap.
+            If ``D0`` = ``0``, the optimization is unconstrained (no overlap/aggregation constraint).
+
+        **kwargs : dict, optional
+            Additional keyword arguments passed to :meth:`objective_and_grad`, see its documentation for the valid arguments
+            (``chunk_size``, ``g_weight``, ``g_trend`` and ``D0g``).
+
+        Returns
+        -------
+        value : float
+            Objective function :math:`\varphi`.
+
+        grad : jax.Array
+            Gradient of :math:`\varphi` with respect to the positions. Array of shape ``(2*N_pos,)`` of the form
+            ``[gx_0, gy_0, gx_1, gy_1, ...]``.
         """
         self.current_iter = self.current_iter+1
         pos = jnp.asarray(inputs, dtype=jnp.float64).reshape((-1, 2))
@@ -99,8 +255,36 @@ class Optimization:
             print ('Current iteration : {i}, Objective = {ob} with gradient = {gr}'.format(i=self.current_iter,ob=value,gr=np.sum(np.abs(grad)) ))
         return value, grad
 
+    # TODO (code, weights_gterm): no ``else`` branch, an unknown ``trend`` raises UnboundLocalError. Passt so
     @staticmethod
-    def weights_gterm(_cdist,D0,trend=['linear','exp']):
+    def weights_gterm(_cdist,D0,trend='linear'):
+        r"""
+        Form of the pair-correlation weights :math:`w(r)` used in the overlap term :math:`\varphi_g`.
+
+        Parameters
+        ----------
+        _cdist : float or jax.Array
+            Distance between two particles :math:`r_{ij}` (using minimum image convention).
+
+        D0 : float
+            Distance :math:`D_0` to which the pair correlation function :math:`G_2(r)` is required to be zero.
+            For ``'linear'`` and ``'linear2'``, :math:`w(r) = 0` for :math:`r \geq D_0`.
+            The weights of ``'exp'`` only decay and are never exactly zero (:math:`w(D_0) = e^{-2} \approx 0.14`).
+
+        trend : str, default: 'linear'
+            The trend of the weights. Possible inputs are:
+
+            - ``'linear'``: :math:`w(r) = \max\left(0,\, 1-\frac{r}{D_0}\right)`
+
+            - ``'linear2'``: :math:`w(r) = \max\left(0,\, 1-\frac{r}{D_0}\right)^2`
+
+            - ``'exp'``: :math:`w(r) = e^{-2\left(\frac{r}{D_0}\right)^2}`
+
+        Returns
+        -------
+        weights : float or jax.Array
+            The pair-correlation weights :math:`w(r)` at the distances ``_cdist``, same shape as ``_cdist``.
+        """
         if (trend=='linear'):
             weights=jnp.maximum(0,1-_cdist/D0)
         elif (trend=='linear2'):
@@ -110,10 +294,33 @@ class Optimization:
         return weights
 
     @staticmethod
-    def dweights_gterm(_cdist,D0,trend=['linear','exp']):
-        """
-        dw/dr for weights_gterm. Needed because the pair term is now
-        evaluated in real space, where the gradient is analytic.
+    def dweights_gterm(_cdist,D0,trend='linear'):
+        r"""
+        Derivative :math:`\frac{\partial w(r)}{\partial r}` of the pair-correlation weights :math:`w(r)` from :meth:`weights_gterm`.
+
+        Parameters
+        ----------
+        _cdist : float or jax.Array
+            Distance between two particles :math:`r_{ij}` (using minimum image convention).
+
+        D0 : float
+            Distance :math:`D_0` to which the pair correlation function :math:`G_2(r)` is required to be zero.
+            For ``'linear'`` and ``'linear2'``, the derivative is 0 for :math:`r \geq D_0`.
+
+        trend : str, default: 'linear'
+            The trend of the weights, see :meth:`weights_gterm`. The derivatives are:
+
+            - ``'linear'``: :math:`\frac{\partial w}{\partial r} = -\frac{1}{D_0}` for :math:`r < D_0`, otherwise 0
+
+            - ``'linear2'``: :math:`\frac{\partial w}{\partial r} = -\frac{2}{D_0}\left(1-\frac{r}{D_0}\right)` for :math:`r < D_0`, otherwise 0
+
+            - ``'exp'``: :math:`\frac{\partial w}{\partial r} = -\frac{4r}{D_0^2}\, e^{-2\left(\frac{r}{D_0}\right)^2}`
+
+        Returns
+        -------
+        dw : float or jax.Array
+            The derivative of the pair-correlation weights :math:`\frac{\partial w(r)}{\partial r}` at the distances ``_cdist``,
+            same shape as ``_cdist``.
         """
         if (trend=='linear'):
             dw = jnp.where(_cdist < D0, -1.0/D0, 0.0)
@@ -124,21 +331,101 @@ class Optimization:
         return dw 
     
     @staticmethod
-    def weights_sterm(Sq_term,Sq=None,dmean=None,trend=['hard','soft']):
+    def weights_sterm(Sq_term=None,Sq=None,dmean=None,trend='hard'):
+        r"""
+        Weights :math:`W_{\mathbf{q}}` of the structure-factor term :math:`\varphi_S`.
+
+        Parameters
+        ----------
+        Sq_term : jax.Array, default: None
+            Array of shape ``(n_qy, 2*n_qx - 1)`` for the full grid or ``(M,)`` for the points of the ROI containing the structure factor
+            (zero outside the ROI on the full grid). Only used for ``trend='hard'``,
+            which is currently not used by :meth:`optimize` (there the weights are set in :meth:`build_roi`).
+            For ``trend='soft'`` it can be ``None``.
+
+        Sq : list or jax.Array, optional
+            Wave vectors, where ``Sq[0]`` contains :math:`q_x` and ``Sq[1]`` contains :math:`q_y`.
+            Either the full grid of shape ``(3, n_qy, 2*n_qx - 1)`` (the third entry is :math:`\tilde{S}`),
+            or the list ``[KX_roi, KY_roi]`` with two arrays of shape ``(M,)`` (currently used by :meth:`optimize`).
+            Required for ``trend='soft'``, not used for ``trend='hard'``.
+
+        dmean : float, optional
+            Mean inter-particle distance :math:`d_\mathrm{mean}`. Required for ``trend='soft'``.
+
+        trend : str, default: 'hard'
+            Form of the weights. Possible inputs are:
+
+            - ``'hard'``: :math:`W_{\mathbf{q}} = 1` where :math:`\tilde{S}(\mathbf{q}) > 0` (inside the region of interest) and 0 elsewhere.
+            - ``'soft'``: :math:`W_{\mathbf{q}} = e^{-(d_\mathrm{mean} |\mathbf{q}| / 2)^2}`, which decreases smoothly with :math:`|\mathbf{q}|`. This does not restrict the weights to the region of interest.
+
+        Returns
+        -------
+        jax.Array
+            Weights :math:`W_{\mathbf{q}}`, with the shape of ``Sq_term`` (``'hard'``) or of ``Sq[0]`` (``'soft'``).
+        """
         if (trend=='hard'):
+            if (Sq_term is None):
+                raise ValueError("Sq_term must be provided for hard trend.")
+            
             weights = jnp.where(Sq_term>0,1,0)
         elif (trend=='soft'):
+            if (Sq is None) or (dmean is None):
+                raise ValueError("Sq and dmean must be provided for soft trend.")
+
             qdist = jnp.hypot(Sq[0], Sq[1])
             weights = jnp.exp(-(dmean*qdist/2)**2)
         return weights
 
     def overlap_and_grad(self, pos, masked_pos, D0, g_trend='linear'):
+        r"""
+        Computes the overlap term :math:`\varphi_g`
+        and its gradient :math:`\frac{\partial \varphi_g}{\partial \mathbf{r}_i}` in real space.
+        Every pair of particles at distance (using minimum image convention) :math:`r_{ij}` is penalized with a weight :math:`w(r_{ij})`,
+        which is large for overlapping pairs :math:`r_{ij} < D_0`.
+        For :math:`w(r)` from :meth:`weights_gterm` with ``'linear'`` or ``'linear2'`` it is zero for :math:`r_{ij} \geq D_0`
+        (this does not hold for the table :math:`V(r)`, see below).
+        The term is the sum of all penalties, normalized by the total number of particles :math:`N = N_{\text{pos}} + N_{\text{masked}}`:
+
+        .. math::
+
+            \varphi_g = \frac{1}{N} \sum_{i \neq j} w(r_{ij}) = \frac{2}{N} \sum_{i<j} w(r_{ij}).
+
+        Pairs of two masked particles are not included, since they do not depend on the optimized positions.
+
+        If :meth:`build_roi` has been called with ``D0 > 0``, this function uses the table ``self._Vtab`` for the weights,
+        i.e. :math:`V(r)` instead of :math:`w(r)`, as given above.
+        The table :math:`V(r)` is not zero beyond :math:`D_0`, since it is a band-limited version of :math:`w(r)`.
+        It is cut at ``self._r_cut`` (see :meth:`build_vtable` for details).
+        Only without the table, :math:`w(r)` is evaluated directly and :math:`\varphi_g = \frac{1}{N} \sum_{i<j} w(r_{ij})`,
+        i.e. half of the value above.
+
+        Parameters
+        ----------
+        pos : ~numpy.ndarray
+            Array of shape ``(N_pos, 2)`` containing the positions to be optimized.
+
+        masked_pos : ~numpy.ndarray
+            Array of shape ``(N_masked, 2)`` containing the positions that remain unchanged in the optimization.
+
+        D0 : float
+            Distance :math:`D_0` to which the pair correlation function :math:`G_2(r)` is required to be zero.
+            Currently used for avoiding overlap. Has to be larger than ``0``.
+            If the table :math:`V(r)` is used, ``D0`` only sets the softening of the distance for :math:`r \to 0`
+            (:math:`r \to \sqrt{r^2 + (10^{-3} D_0)^2}`).
+
+        g_trend : str, default: 'linear'
+            Shape of the pair-correlation weights :math:`w(r)`, see :meth:`weights_gterm` for valid inputs.
+            Only used if no table has been built in :meth:`build_roi`.
+
+        Returns
+        -------
+        gterm : float
+            The pair-correlation term :math:`\varphi_g`.
+
+        grad : jax.Array
+            Gradient :math:`\frac{\partial \varphi_g}{\partial \mathbf{r}_i}` with respect to the positions ``pos``
+            (not the masked ones). Array of shape ``(2*N_pos,)`` of the form ``[gx_0, gy_0, gx_1, gy_1, ...]``.
         """
-        Real-space replacement for pair_correlation_objective defined earlier using IFFT(Sq).
-        phi_g = (1/N) * sum_{distinct pairs} w(r_ij),  minimum image.
-        Same quantity the FFT route approximated, but evaluated where 
-        the overlap actually lives (r < D0), not inside the ROI.      
-        """                                                           
         allp = pos if masked_pos.shape[0] == 0 else jnp.vstack([pos, masked_pos])
         N = allp.shape[0]
         dx = pos[:, None, 0] - allp[None, :, 0]
@@ -191,7 +478,6 @@ class Optimization:
         return dgterm
 
     def mask_Sq(self,Sq,q_f,q_f2=None,mode='radial'):
-        
         qdist = jnp.hypot(Sq[0], Sq[1])
         if (mode=='radial'):
             masked_S = jnp.where(jnp.logical_or((qdist >= q_f),
@@ -204,26 +490,57 @@ class Optimization:
         return masked_S
     
     def build_roi(self, q_f, q_f2=None, mode='radial', s_trend='hard', **kwargs):
-        """
-        Precompute the flat list of k-vectors inside the ROI. 
-        Since the BoxSize and q_f remains unchanged during the optimization, the Kx, Ky grid is saved and reused throughout the optimization.
-        
+        r"""
+        Precompute the flat list of q-vectors inside the ROI.
+        Since the ``BoxSize`` and ``q_f`` remain unchanged during the optimization,
+        the :math:`q_x, q_y` grid is saved and reused throughout the optimization. If ``D0 > 0``,
+        it also builds the table of the real-space pair weights :math:`V(r)` for the overlap term with :meth:`build_vtable`.
+
+        The following attributes are set. All arrays have shape ``(M,)``, where ``M`` is the number of q-vectors inside the ROI:
+
+        - ``self.kroi``: Indices of the ROI q-vectors in the flattened :math:`\tilde{S}(q)` grid. Can be used to map the ROI q-vectors back to the original :math:`\tilde{S}(q)` grid.
+        - ``self.KX_roi``, ``self.KY_roi``: The corresponding values of :math:`q_x` and :math:`q_y`.
+        - ``self.T_roi``: Target values :math:`T(\mathbf{q})` at these q-vectors. If ``Target`` is ``None``, all zeros.
+        - ``self.W_roi``: Weights :math:`W_{\mathbf{q}}` of the structure-factor term (all ones for ``s_trend='hard'``).
+        - ``self.sumW_roi``: Sum of the weights (scalar), :math:`\sum_{\mathbf{q}} W_{\mathbf{q}}`.
+
+        Further attributes:
+
+        - ``self.Sq``: Structure factor of the initial positions on the full grid of shape ``(3, n_qy, 2*n_qx - 1)``, in the form :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]` (see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`).
+        - ``self._Vtab``, ``self._r_cut``: Table ``(r, V, dV/dr)`` of the pair weights :math:`V(r)` and the distance beyond which it is set to zero, see :meth:`build_vtable`. If ``D0`` is ``0`` (or ``None``), ``self._Vtab`` is ``None``.
+
         Parameters
         ----------
         q_f : float
-            Maximum q value in the masked region. If Target=None, S( q_i < q < q_f ) = 0 (Stealthy HuD)
-        
+            Maximum :math:`q` value in the ROI :math:`q_i < |q| < q_f`.
+            If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
+
         q_f2 : float, optional
-                    q_f along the y direction. 
-                
-        mask_mode : bool, optional
-            Shape of the ROI in the reciprocal space. Currently allowed inputs are 'radial' and 'square'. Default : 'radial'
-                
-        s_trend : str, optional
-            Trends for structure factor weights. Possible inputs: 'hard' (hard mask for S(q_i<q<q_f)) and 'soft' (soft mask for S(q_i<q<q_f))
-            
+            Maximum :math:`q` value along the y direction. If ``None``, uses ``q_f``. Only used if ``mode`` = ``'rect'``.
+
+        mode : str, default: 'radial'
+            Shape of the ROI in the reciprocal space. Currently allowed inputs are ``'radial'`` and ``'rect'``.
+
+        s_trend : str, default: 'hard'
+            Shape of the structure factor weights :math:`W_{\mathbf{q}}`, see :meth:`weights_sterm`. The ROI itself is always sharp.
+            Possible inputs: ``'hard'`` (all weights equal to one) and ``'soft'``
+            (:math:`W_{\mathbf{q}} = e^{-(d_\mathrm{mean} |\mathbf{q}|/2)^2}`, i.e. smaller weights for large :math:`|\mathbf{q}|`).
+
+        **kwargs : dict, optional
+            Additional keyword arguments:
+
+            - ``batch_size_fac`` (int, default: ``100``): Factor by which to multiply the default batch size. Is passed to :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`, see its documentation for details.
+
+            - ``D0`` (float, default: ``self.D0``): Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. If ``0`` (or ``None``), the overlap constraint is not used.
+
+            - ``g_trend`` (str, default: ``'linear'``): Shape of the pair-correlation weights :math:`w(r)`, from which :math:`V(r)` is built, see :meth:`weights_gterm` for valid inputs.
+
+        Returns
+        -------
+        idx : jax.Array
+            Array of shape ``(M,)`` containing indices into the flattened :math:`\tilde{S}(q)` grid. Will also be saved in ``self.kroi``.
         """
-        bsf = kwargs.get('batch_size', 100)
+        bsf = kwargs.get('batch_size_fac', 100)
         Sq = self.Distribution.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=bsf)
         self.Sq = Sq # reuse for Gr
         qdist = jnp.hypot(Sq[0], Sq[1])
@@ -261,10 +578,46 @@ class Optimization:
         return idx 
     
     def build_vtable(self, u, qdist, D0g, nr=4000, nbin=4000):
-        """
-        V(r) = sum_k u_k cos(k.r),
-        sum_k u_k (S_k - 1)  ==  (1/N) sum_{i!=j} V(r_ij)
-        u is radially symmetric, so the angular sum over each |k| shell is J0(|k| r).
+        r"""
+        Builds the table of the real-space pair weight :math:`V(r)` used for the overlap term, see :meth:`overlap_and_grad`.
+
+        The Fourier coefficients ``u`` of the pair weight (computed in :meth:`build_roi`) are transformed to real space:
+
+        .. math::
+
+            V(r) = \sum_{\mathbf{q}} u_{\mathbf{q}} \cos(\mathbf{q}\cdot\mathbf{r})
+
+        The sum depends on the direction of :math:`\mathbf{r}`, since the q-grid is square.
+        Since ``u`` (approximately) only depends on :math:`|\mathbf{q}|`, it is replaced by its angular average,
+        for which the angular average of the cosine is the Bessel function :math:`J_0(|\mathbf{q}| r)`.
+        The ``u`` values are therefore summed in ``nbin`` shells of :math:`|\mathbf{q}|` first.
+        With this :math:`V(r)`, the overlap term in reciprocal space is approximately equal to a sum over pairs in real space:
+
+        .. math::
+
+            \sum_{\mathbf{q}} u_{\mathbf{q}} \left( \tilde{S}_{\mathbf{q}} - 1 \right) \approx \frac{1}{N} \sum_{i \neq j} V(r_{ij})
+
+        :math:`V(r)` is set to zero beyond its support (the last ``r`` with a non-negligible value :math:`V(r) > 10^{-8} V(0)`).
+        The table ``(r, V, dV/dr)`` is saved in ``self._Vtab`` and the support in ``self._r_cut``.
+
+        Parameters
+        ----------
+        u : ~numpy.ndarray
+            Array of shape ``(K,)`` containing the Fourier coefficients of the pair weight on the full q-grid.
+            ``K = n_qy * (2*n_qx - 1)`` is the number of points of the grid (not the number ``M`` of points in the ROI).
+
+        qdist : ~numpy.ndarray
+            Array of shape ``(n_qy, 2*n_qx - 1)`` containing the :math:`|\mathbf{q}|` of the full q-grid.
+            It is flattened inside the function and therefore has to match ``u``.
+
+        D0g : float
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero.
+
+        nr : int, default: 4000
+            Number of points of the radial grid on which :math:`V(r)` is tabulated, between ``0`` and ``r_max = min(L/2, 8 * D0g)``.
+
+        nbin : int, default: 4000
+            Number of shells in :math:`|\mathbf{q}|` into which the coefficients ``u`` are grouped before the Bessel sum.
         """
         kmag = np.asarray(qdist).ravel()
         uu   = np.asarray(u).ravel()
@@ -285,35 +638,73 @@ class Optimization:
         self._r_cut = float(rc)
         print("V(r): V(0) = {v:.4e}, support r_cut = {c:.4f} (D0 = {d})".format(v=float(V[0]), c=rc, d=D0g))
         
-    def objective_and_grad(self,pos, masked_pos, KX, KY, T,D0,**kwargs):
-        """ 
-        Fused objective + analytic gradient over ROI k-points only.
-        Identical maths to Objective/custom_grad, real arithmetic only,
-        no chunking needed (N x M is small), no host round-trip.
+    def objective_and_grad(self, pos, masked_pos, KX, KY, T,D0,**kwargs):
+        r"""
+        Computes the objective function :math:`\varphi` and its gradient :math:`\frac{\partial \varphi}{\partial \mathbf{r}_i}`
+        with respect to the positions, evaluated on the ROI q-points only (see :meth:`build_roi`).
+        The objective consists of the structure-factor term and, if ``D0`` is not zero, the overlap term:
+
+        .. math::
+
+            \varphi = \varphi_S + w_g \, \varphi_g
+
+        with the weight :math:`w_g` = ``g_weight``. This is the function that is minimized in :meth:`optimize`.
+        The gradient is calculated analytically and not by automatic differentiation.
+        :math:`\varphi_g` and its gradient are computed with :meth:`overlap_and_grad`, see its documentation for details.
+
+        The overlap term is only added if ``D0`` is not zero and the overlap table has been built in :meth:`build_roi`
+        (which requires ``D0 > 0``).
+        The number of particles :math:`N` in the structure factor :math:`\tilde{S}(\mathbf{q})` includes the masked particles,
+        :math:`N = N_{\text{pos}} + N_{\text{masked}}`.
+
+        The weights :math:`W_{\mathbf{q}}` of :math:`\varphi_S` are not arguments, but taken from ``self.W_roi`` and ``self.sumW_roi``
+        (see :meth:`build_roi`). Therefore ``KX``, ``KY`` and ``T`` have to be the ROI arrays ``self.KX_roi``, ``self.KY_roi``
+        and ``self.T_roi`` (same order and length).
+        For the optimized positions, the phases :math:`\mathbf{q} \cdot \mathbf{r}_i` are wrapped to :math:`[-\pi, \pi]`,
+        and the sines, cosines and their sums over the particles are evaluated in single precision (``float32``).
+        The masked positions are evaluated in double precision.
 
         Parameters
         ----------
-        pos : ndarray
-            positions to be optimized
-        masked_pos : ndarray
-            masked positions that remain unchanged in the optimization
-        KX : ndarray
-            Kx values for evaluating the objective 
-        KY : ndarray
-            Ky values for evaluating the objective
-        T : ndarray
-            Target S(q) 
+        pos : ~numpy.ndarray
+            Array of shape ``(N_pos, 2)`` containing the positions to be optimized.
+
+        masked_pos : ~numpy.ndarray
+            Array of shape ``(N_masked, 2)`` containing the positions that remain unchanged in the optimization.
+
+        KX : ~numpy.ndarray
+            Array of shape ``(M,)`` containing the :math:`q_x` values for evaluating the objective.
+
+        KY : ~numpy.ndarray
+            Array of shape ``(M,)`` containing the :math:`q_y` values for evaluating the objective.
+
+        T : ~numpy.ndarray
+            Array of shape ``(M,)`` containing the target values for the structure factor.
+
         D0 : float
-            Distance for evaluating the overlap condition. If D=0, only evaluates the objective with S(q).
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. Currently used for avoiding overlap.
+            If ``D0`` = ``0``, the optimization is unconstrained (no overlap/aggregation constraint).
+
+        **kwargs : dict, optional
+            Valid keyword arguments are:
+
+            - ``chunk_size`` (int, default: ``0``): Number of q-points to be evaluated in each chunk. ``0`` means no chunking.
+
+            - ``g_weight`` (float, default: ``1.0``): Prefactor of the pair-correlation term :math:`\varphi_g` in the objective function.
+
+            - ``g_trend`` (str, default: ``'linear'``): Passed to :meth:`overlap_and_grad`, but has no effect here, since the overlap term is always evaluated with the table :math:`V(r)`. The shape of the pair-correlation weights :math:`w(r)` is set with ``g_trend`` in :meth:`build_roi`.
+
+            - ``D0g`` (float, default: ``D0``): Distance passed as ``D0`` to :meth:`overlap_and_grad` instead of ``D0``. With the table :math:`V(r)` it only sets the softening of the distance for :math:`r \to 0`.
 
         Returns
         -------
         phi : float
-            Objective function
-        
-        grads : ndarray
-            Gradients of the objective function with respect to the positions.
+            Objective function :math:`\varphi = \varphi_S + w_g \, \varphi_g` evaluated at ``pos``.
 
+        grads : jax.Array
+            Array of shape ``(2*N_pos,)`` of the form ``[gx_0, gy_0, gx_1, gy_1, ...]`` containing the gradients
+            :math:`\frac{\partial \varphi}{\partial \mathbf{r}_i} = \frac{\partial \varphi_S}{\partial \mathbf{r}_i} + w_g \, \frac{\partial \varphi_g}{\partial \mathbf{r}_i}`
+            of the objective function with respect to the positions.
         """
         N = pos.shape[0] + masked_pos.shape[0]
         M = KX.shape[0]
@@ -353,119 +744,33 @@ class Optimization:
             phi = phi + gw*go
             grads = grads + gw*gg
         return phi, grads
-    
-    def Objective(self,pos, D0, q_f,masked_pos=None,mask_mode='radial',**kwargs):
-        """
-        Objective function for the optimization. Includes overlap condition and a Target. Currently only implemented for particle-distributions. 
-
-        Parameters
-        ----------
-        pos : ndarray
-            Nx2 array of positions. 
-        D0 : float
-            Distance to which the pair-correlation is required to be zero. Currently used for avoiding overlap.
-        Q : float
-            Maximum Q value to be used for S(q) computation. 
-            Since pair-correlation is evaluated from S(q), higher the Q, better the resolution for g2(r).
-        q_f : float
-            Maximum q value in the masked region. If Target=None, S( q_i < q < q_f ) = 0 (Stealthy HuD)
-        masked_pos : ndarray, optional
-            Positions that need to be considered for objective function (and gradients) but that are fixed during optimization. Default : None
-        """
-        if pos.ndim == 1:
-            pos = pos.reshape((-1, 2))
-
-        total_pos = pos if masked_pos is None else jnp.vstack([pos,masked_pos])
-        batch_size_fac = kwargs.get('batch_size',100)
-        Sq = self.Distribution.Sk_jax_custom(custom_pos=total_pos, kmax=self.Qmax,batch_size_fac=batch_size_fac)
-        self.Sq = Sq
-        Sq_masked = self.mask_Sq(Sq,q_f,mode=mask_mode)
-        _Target = jnp.zeros_like(Sq_masked) if self.Target is None else self.mask_Sq(self.Target,q_f,mode=mask_mode)
-        weights2 = self.weights_sterm(Sq_masked,Sq,dmean=self.Distribution.dmean,trend=kwargs.get('s_trend','hard')) #jnp.where(Sq_masked>0,1,0)
-        #_Target = Target[2]*weights2
-        sterm = jnp.sum(weights2*(Sq_masked -_Target)**2/jnp.sum(weights2))#  
-        gterm = 0 if D0 == 0 else self.pair_correlation_objective(D0=D0,Sq=Sq,**kwargs) 
-        phi = sterm + gterm
-        return phi
-
-    def custom_grad(self,pos,D0, q_f,masked_pos=None,mask_mode='radial',**kwargs):
-        """
-        Gradient function for matching reciprocal-space response + avoiding overlap. 
-        Since overlap condition uses ifft of S(q), overlap is avoided with periodic boundaries too.
-        """
-        if pos.ndim == 1:
-            pos = pos.reshape((-1, 2))
-        total_pos = pos if masked_pos is None else jnp.vstack([pos,masked_pos])
-        x = jnp.array(pos[:, 0], dtype=jnp.float32)  # Changed from jnp.cast
-        y = jnp.array(pos[:, 1], dtype=jnp.float32)  # Changed from jnp.cast
-        xt = jnp.array(total_pos[:, 0], dtype=jnp.float32)  # Changed from jnp.cast
-        yt = jnp.array(total_pos[:, 1], dtype=jnp.float32)  # Changed from jnp.cast
-        Sq = kwargs.get('Sq',self.Sq)
-        Kx=jnp.ravel(Sq[0])
-        Ky= jnp.ravel(Sq[1])
-        k_shape = Kx.shape[0]
-        batch_size = int(k_shape/(140)) #,dtype=jnp.int32) #3D needs smaller batch for GPU-memory limit
-        arg_chunk = []
-        arg_chunk_t = []
-        for i in range(0, k_shape, batch_size):
-            KX_chunk = Kx[i:i+batch_size]
-            KY_chunk = Ky[i:i+batch_size]
-            arg_chunks = jnp.outer(x, KX_chunk) + jnp.outer(y, KY_chunk) 
-            arg_chunks_t = jnp.outer(xt, KX_chunk) + jnp.outer(yt, KY_chunk) 
-            arg_chunk.append(arg_chunks)
-            arg_chunk_t.append(arg_chunks_t)
-        argu_t = jnp.hstack(arg_chunk_t)
-        argu = jnp.hstack(arg_chunk)#,axis=0)
-        term_real = jnp.cos(argu)
-        term_imag = jnp.sin(argu)
-        term_real_t = jnp.cos(argu_t)
-        term_imag_t = jnp.sin(argu_t)
-        #term = jnp.exp(1j*(argu)) # do not reshape or transpose! grad_check pass with no gr
-        term = term_real + 1j * term_imag
-        #term_t = term_real_t - 1j * term_imag_t
-        #nk = jnp.sum((term_real_t - 1j * term_imag_t ),axis=0)
-        nkreal = jnp.sum(term_real_t,axis=0)
-        nkimag = jnp.sum(term_imag_t,axis=0)
-        nk = nkreal - 1j*nkimag #jnp.sum(term_real_t,axis=0) - 1j*jnp.sum(term_imag_t,axis=0)
-
-        Sq_masked = self.mask_Sq(Sq,q_f,mode=mask_mode) #!jnp.where(jnp.logical_or((kdist >= q_f),(kdist <= self.q_i)), 0,(Sq[2])) 
-        weights1 = self.weights_sterm(Sq_masked,Sq=Sq,dmean=self.Distribution.dmean,trend=kwargs.get('s_trend','hard')) #!jnp.where(Sq_masked>0,1,0)
-        _Target = jnp.zeros_like(Sq_masked) if self.Target is None else self.mask_Sq(self.Target,q_f,mode=mask_mode)
-
-        f_term1 = (weights1*((Sq_masked)-_Target) ).flatten()/jnp.sum(weights1) 
-
-        dgterm = 0 if D0==0 else self.grad_pair_correlation_objective(D0=D0,**kwargs)
-        fk = 2*f_term1+dgterm
-        large_term = np.array(term * nk)
-        large_term = large_term * np.array(fk)
-        #large_term = jnp.array(large_term)
-        #large_term = term*nk*fk 
-
-        gradx = np.sum(large_term*np.ravel((Sq[0])),axis=1) #do not change
-        grady = np.sum(large_term*np.ravel((Sq[1])),axis=1) #do not change
-        grads = jnp.imag(jnp.column_stack([gradx,grady])) #do not change
-        #grads = -(2/self.Distribution.totalparticles)*grads.flatten() 
-        grads = -(2/total_pos.shape[0])*grads.flatten() 
-        return grads
-
-    def finite_diff_grad(func, pos, D0, q_i, qmax,epsilon=1e-3): #1e-5 is too small.
-        grad_approx = jnp.zeros_like(pos)
-        for i in range(len(pos)):
-            pos_fwd = pos.at[i].add(epsilon)
-            pos_bwd = pos.at[i].add(-epsilon)
-            f_fwd = func(pos_fwd, D0, q_i, qmax)
-            f_bwd = func(pos_bwd, D0, q_i, qmax)
-            grad_approx = grad_approx.at[i].set((f_fwd - f_bwd) / (2 * epsilon))
-        return grad_approx
 
     def interpolate_Target1D(self,Sq_target,**kwargs):
         r"""
-        Interpolate the 1D target function to a 2D grid. Assumes isotropy in reciprocal space. The 2D grid has resolution of :math:`\frac{2 \pi}{\text{PointDistribution.BoxSize}}`
-        
+        Interpolate the 1D target function to a 2D grid. Assumes isotropy in reciprocal space.
+        The 2D grid has a resolution of :math:`\frac{2 \pi}{L}`,
+        where :math:`L` is the ``BoxSize`` of the :class:`~tostada.PointDistribution.PointDistribution`.
+        The grid is the one of :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom` up to ``self.Qmax``,
+        i.e. the format required for the ``Target`` of the :class:`Optimization`.
+
         Parameters
         ----------
-        Sq_target : Nx2 array
-            1D Target function for the optimization prepared as [q , S_target(q)]. Caution: Sq_target must be pre-computed for Qmax larger than np.sqrt(2) * self.Qmax
+        Sq_target : ~numpy.ndarray
+            1D target function for the optimization. Array of shape ``(N, 2)`` prepared as ``[q, S_target(q)]``.
+            The point :math:`\tilde{S}(0) = 0` is added in front.
+            Caution: ``Sq_target`` must reach the corners of the q-grid, otherwise the interpolation fails.
+            They lie at about :math:`\sqrt{2}` ``self.Qmax`` and can be slightly beyond it, so leave some margin.
+
+        **kwargs : dict, optional
+            Additional keyword arguments:
+
+            - ``batch_size`` (int, default: ``100``): Passed as ``batch_size_fac`` to :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`, see its documentation for details.
+
+        Returns
+        -------
+        Target : ~numpy.ndarray
+            Array of shape ``(3, n_qy, 2*n_qx - 1)`` in the form :math:`[q_x, q_y, \tilde{S}_\mathrm{target}(q_x, q_y)]`,
+            which can be used as ``Target`` of the :class:`Optimization`.
         """
         Sq_ = np.vstack([np.array([0,0]),Sq_target]) # Added S(0)=0 for full interpolation range
         Sq_int = interp1d(Sq_[:,0],Sq_[:,1])

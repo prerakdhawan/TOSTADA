@@ -1,5 +1,7 @@
 # API Reference
 
+**Release:** {sub-ref}`release`
+
 This page is an overview of the relevant classes and functions of TOSTADA. For an easier introduction have a look at {doc}`Getting Started </tutorials/basics/getting_started>`.
 
 Tostada currently defines systems into two categories:
@@ -30,34 +32,16 @@ The core classes for studying these distributions are:
 .. autoclass:: Pointprocess
 ```
 
-#### Generate point distributions
-
 ```{eval-rst}
     .. currentmodule:: tostada.pointprocess
 
     .. automethod:: Pointprocess.rect_lattice
-
     .. automethod:: Pointprocess.hex_lattice
-
     .. automethod:: Pointprocess.poisson
-
     .. automethod:: Pointprocess.hyperplane_intersection
-
-    .. automethod:: Pointprocess.fourier_dual_ocp
-
-    .. automethod:: Pointprocess.ginibre
-
-    .. automethod:: Pointprocess.anti_hyperuniform
-
-    .. automethod:: Pointprocess.hermite_gaussian
-
-    .. automethod:: Pointprocess.reciprocal_space_optimization
-
     .. automethod:: Pointprocess.RandomSequentialAdsorption
-
     .. automethod:: Pointprocess.metropolis
 ``` 
-
 
 ### Phaseprocess
 
@@ -67,25 +51,16 @@ The core classes for studying these distributions are:
 .. autoclass:: Phaseprocess
 ```
 
-#### Generate phase distributions
-
 ```{eval-rst}
     .. currentmodule:: tostada.phaseprocess
 
     .. automethod:: Phaseprocess.poisson
-
     .. automethod:: Phaseprocess.GRF_microstructure
-
     .. automethod:: Phaseprocess.microstructure_from_pointdistribution
-
     .. automethod:: Phaseprocess.phasefield_microstructure
-
     .. automethod:: Phaseprocess.bandpass_microstructure
-
     .. automethod:: Phaseprocess.mode_expansion_microstructure
-
     .. automethod:: Phaseprocess.boolean_discs
-
     .. automethod:: Phaseprocess.boolean_spheres
 ``` 
 
@@ -109,19 +84,25 @@ The core classes for studying these distributions are:
     .. currentmodule:: tostada.monte_carlo
 
     .. automethod:: MonteCarlo.run
-
     .. automethod:: MonteCarlo.sweep
-
     .. automethod:: MonteCarlo.total_energy
-
     .. automethod:: MonteCarlo.energy_drift
-
     .. automethod:: MonteCarlo.to_distribution
-
     .. autofunction:: minimum_image
-
     .. autofunction:: wrap_coordinates
 ```
+
+### Reciprocal-space optimized processes
+
+```{eval-rst}
+    .. currentmodule:: tostada.pointprocess
+
+    .. automethod:: Pointprocess.reciprocal_space_optimization
+    .. automethod:: Pointprocess.fourier_dual_ocp
+    .. automethod:: Pointprocess.ginibre
+    .. automethod:: Pointprocess.anti_hyperuniform
+    .. automethod:: Pointprocess.hermite_gaussian
+``` 
 
 ## Analysing distributions
 
@@ -150,7 +131,6 @@ The core classes for studying these distributions are:
     .. automethod:: PointDistribution.compute_morphology
     .. automethod:: PointDistribution.get_morphological_parameters
     .. automethod:: PointDistribution.filter_polygons
-    .. automethod:: PointDistribution.getMk_theory
 ```
 
 #### Computation
@@ -206,26 +186,17 @@ The core classes for studying these distributions are:
 ```{eval-rst}
     .. currentmodule:: tostada.PhaseDistribution
 
+    .. automethod:: PhaseDistribution.RealSpaceCorrelations
     .. automethod:: PhaseDistribution.Hyperuniformity_data
-
     .. automethod:: PhaseDistribution.Dmean_from_q
-
     .. automethod:: PhaseDistribution.translational_order_metric
-
     .. automethod:: PhaseDistribution.compute_morphology
-
     .. automethod:: PhaseDistribution.get_morphological_parameters
-
     .. automethod:: PhaseDistribution.get_morphological_parameters_continuous
-
     .. automethod:: PhaseDistribution.SphericalContactDistribution
-
     .. automethod:: PhaseDistribution.chord_length
-
     .. automethod:: PhaseDistribution.lineal_path
-
     .. automethod:: PhaseDistribution.Percolation
-
     .. automethod:: PhaseDistribution.volume_fraction_variance
 ```
 
@@ -235,11 +206,8 @@ The core classes for studying these distributions are:
     .. currentmodule:: tostada.PhaseDistribution
 
     .. automethod:: PhaseDistribution.ReciprocalSpace
-
     .. automethod:: PhaseDistribution.Spectraldensity
-
     .. automethod:: PhaseDistribution.Autocovariance
-
     .. automethod:: PhaseDistribution.compute_principal_ACF
 ```
 
@@ -249,15 +217,10 @@ The core classes for studying these distributions are:
     .. currentmodule:: tostada.PhaseDistribution
 
     .. automethod:: PhaseDistribution.zoom
-
     .. automethod:: PhaseDistribution.tessellate
-
     .. automethod:: PhaseDistribution.invert_phases
-
     .. automethod:: PhaseDistribution.remove_plane
-
     .. automethod:: PhaseDistribution.load
-
     .. automethod:: PhaseDistribution.save
 ```
 
@@ -275,15 +238,10 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Statistics
 
     .. autofunction:: angular_average
-
     .. autofunction:: fwhm_and_H
-
     .. autofunction:: tau
-
     .. autofunction:: dmean_from_qpeak
-
     .. autofunction:: SphericalContactDistribution
-
     .. autofunction:: percolation
 ```
 
@@ -293,9 +251,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Statistics
 
     .. autofunction:: interface_measure
-
     .. autofunction:: euler_characteristic
-
     .. autofunction:: euler_density
 ```
 
@@ -305,27 +261,16 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Statistics
 
     .. autofunction:: rho_analytic
-
     .. autofunction:: Sq_analytic
-
     .. autofunction:: RSA_distribution_function
-
     .. autofunction:: MaternIII_distribution_function
-
     .. autofunction:: yukawa_potential_hard
-
     .. autofunction:: harmonic_potential
-
     .. autofunction:: inverse_power_potential
-
     .. autofunction:: wca_potential
-
     .. autofunction:: hertzian_potential
-
     .. autofunction:: lennard_jones_potential
-
     .. autofunction:: square_well_potential
-
     .. autofunction:: tabulated_potential
 ```
 
@@ -341,19 +286,16 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Statistics
 
     .. automethod:: Morphology.polygon_normals_and_lengths
-
     .. automethod:: Morphology.structure_metrics
-
     .. automethod:: Morphology.misorientation_angles
-
     .. automethod:: Morphology.get_local_properties
-
     .. automethod:: Morphology.get_morphology_stats
-
     .. automethod:: Morphology.draw_polygon
 ```
 
 ## Optimization
+
+### Point optimization
 
 ```{eval-rst}
 .. currentmodule:: tostada.Optimization
@@ -365,33 +307,18 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Optimization
 
     .. automethod:: Optimization.optimize
-
-    .. automethod:: Optimization.Objective
-
     .. automethod:: Optimization.objective_with_custom_grad
-
-    .. automethod:: Optimization.custom_grad
-
-    .. automethod:: Optimization.pair_correlation_objective
-
-    .. automethod:: Optimization.grad_pair_correlation_objective
-
-    .. automethod:: Optimization.finite_diff_grad
-
-    .. automethod:: Optimization.interpolate_Target1D
-
-    .. automethod:: Optimization.dweights_gterm
-
-    .. automethod:: Optimization.overlap_and_grad
-
-    .. automethod:: Optimization.build_roi
-
-    .. automethod:: Optimization.build_vtable
-
     .. automethod:: Optimization.objective_and_grad
+    .. automethod:: Optimization.overlap_and_grad
+    .. automethod:: Optimization.build_roi
+    .. automethod:: Optimization.build_vtable
+    .. automethod:: Optimization.weights_gterm
+    .. automethod:: Optimization.dweights_gterm
+    .. automethod:: Optimization.weights_sterm
+    .. automethod:: Optimization.interpolate_Target1D
 ```
 
-### Optimization_phase
+### Phase optimization
 
 ```{eval-rst}
 .. currentmodule:: tostada.Optimization_phase
@@ -403,17 +330,13 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.Optimization_phase
 
     .. automethod:: Optimization_phase.optimize
-
     .. automethod:: Optimization_phase.tanh_binarize
-
     .. automethod:: Optimization_phase.w_stealthy
-
     .. automethod:: Optimization_phase.w_band
-
     .. automethod:: Optimization_phase.w_soft
 ```
 
-## Physics solvers
+## Physics solver
 
 ### PhaseField
 
@@ -429,24 +352,13 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.phase_field_dynamics
 
     .. automethod:: PhaseField.mu_Cahn_Hilliard
-
     .. automethod:: PhaseField.mu_Swift_Hohenberg
-
-    .. automethod:: PhaseField.mu_PFC_square
-
     .. automethod:: PhaseField.mu_PFC_square_spectral
-
-    .. automethod:: PhaseField.mu_PFC_fcc
-
     .. automethod:: PhaseField.KS_damped_spectral
-
-    .. automethod:: PhaseField.chemical_potential
-
-    .. automethod:: PhaseField.PFC_eqn
-
     .. automethod:: PhaseField.kernel_multimode
-
     .. automethod:: PhaseField.correlation
+    .. automethod:: PhaseField.chemical_potential
+    .. automethod:: PhaseField.PFC_eqn
 ```
 
 #### Solving and visualizing
@@ -454,22 +366,17 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ```{eval-rst}
     .. currentmodule:: tostada.physics.phase_field_dynamics
 
-    .. automethod:: PhaseField.initialize_lattice
-
-    .. automethod:: PhaseField.initialize_lattice_2
-
-    .. automethod:: PhaseField.forward_euler
-
     .. automethod:: PhaseField.semi_implicit_step
-
+    .. automethod:: PhaseField.forward_euler
     .. automethod:: PhaseField.solve
-
     .. automethod:: PhaseField.plot_evolution
-
     .. automethod:: PhaseField.plot_lattice
-
     .. automethod:: PhaseField.animate
+    .. automethod:: PhaseField.initialize_lattice
+    .. automethod:: PhaseField.initialize_lattice_2
 ```
+
+<!--
 
 ### LatticeParticleMethod
 
@@ -485,15 +392,10 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
     .. automethod:: LatticeParticleMethod.prepare_geometry
-
     .. automethod:: LatticeParticleMethod.get_strain_parameters
-
     .. automethod:: LatticeParticleMethod.save
-
     .. automethod:: LatticeParticleMethod.load
-
     .. automethod:: LatticeParticleMethod.periodize_boundaries
-
     .. automethod:: LatticeParticleMethod.boundary_condition
 ```
 
@@ -503,9 +405,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
     .. automethod:: LatticeParticleMethod.run_sim
-
     .. automethod:: LatticeParticleMethod.run_sim_damage
-
     .. automethod:: LatticeParticleMethod.Homogenize
 ```
 
@@ -515,29 +415,17 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
     .. automethod:: LatticeParticleMethod.get_dists_exc
-
     .. automethod:: LatticeParticleMethod.compute_local_properties
-
     .. automethod:: LatticeParticleMethod.compute_local_properties_damage
-
     .. automethod:: LatticeParticleMethod.get_displacements
-
     .. automethod:: LatticeParticleMethod.total_displacements
-
     .. automethod:: LatticeParticleMethod.get_strains
-
     .. automethod:: LatticeParticleMethod.get_strains_old
-
     .. automethod:: LatticeParticleMethod.get_stresses
-
     .. automethod:: LatticeParticleMethod.reshape_fields
-
     .. automethod:: LatticeParticleMethod.surf_integration
-
     .. automethod:: LatticeParticleMethod.EnergyDensity
-
     .. automethod:: LatticeParticleMethod.strain_energy
-
     .. automethod:: LatticeParticleMethod.Global_Energies
 ```
 
@@ -547,15 +435,10 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
     .. automethod:: LatticeParticleMethod.stress_from_constitutive_relations
-
     .. automethod:: LatticeParticleMethod.stress_truncated_rankine
-
     .. automethod:: LatticeParticleMethod.stress_drucker_prager
-
     .. automethod:: LatticeParticleMethod.stress_ottosen
-
     .. automethod:: LatticeParticleMethod.damage_evolution
-
     .. automethod:: LatticeParticleMethod.animate_fields
 ```
 
@@ -573,7 +456,6 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
     .. automethod:: homogenization_results.save
-
     .. automethod:: homogenization_results.load
 ```
 
@@ -583,17 +465,16 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.Lattice_Particle_Method_gpu
 
     .. automethod:: homogenization_results.build_compliance_matrix2D
-
     .. automethod:: homogenization_results.voigt_reuss_parameters
-
     .. automethod:: homogenization_results.get_angular_properties
-
     .. automethod:: homogenization_results.directional_properties
 ```
 
-## Optics
+-->
 
-### MEEP media
+## MEEP
+
+### MEEP Media
 
 ```{eval-rst}
 .. currentmodule:: tostada.util.materials
@@ -604,10 +485,9 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ```{eval-rst}
     .. currentmodule:: tostada.util.materials
 
+    .. autoproperty:: Material.meep_medium
     .. automethod:: Material.Meep_medium
-
     .. automethod:: Material.meep_dispersion
-
     .. automethod:: Material.create_dispersion
 ```
 
@@ -623,12 +503,11 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.physics.meep_geometry
 
     .. automethod:: Meep_geometry.create_meep_geometry
-
     .. automethod:: Meep_geometry.meep_geom_from_pointdist
-
     .. automethod:: Meep_geometry.meep_geom_from_phasedist
 ```
 
+<!--
 ### Postprocessing MEEP fields
 
 ```{eval-rst}
@@ -642,19 +521,14 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.util.postprocess_meep_fields
 
     .. automethod:: Postprocess_fields.create_kparallel
-
     .. automethod:: Postprocess_fields.get_angles
-
     .. automethod:: Postprocess_fields.helicity_basis_vectors
-
     .. automethod:: Postprocess_fields.theta_mask
-
     .. automethod:: Postprocess_fields.Helicitytransform
-
     .. automethod:: Postprocess_fields.backscattered_efficiencies
-
     .. automethod:: Postprocess_fields.transmitted_efficiencies
 ```
+
 
 ### Saving MEEP fields
 
@@ -668,13 +542,11 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. currentmodule:: tostada.util.postprocess_meep_fields
 
     .. automethod:: Save_meepfields.create_dataset
-
     .. automethod:: Save_meepfields.save_fluxes
 ```
+-->
 
-## Visualization and utilities
-
-### Visualize
+## Visualize
 
 ```{eval-rst}
 .. currentmodule:: tostada.plot_util
@@ -682,7 +554,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 .. autoclass:: Visualize
 ```
 
-#### Plotting
+### Plotting
 
 ```{eval-rst}
     .. currentmodule:: tostada.plot_util
@@ -706,6 +578,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Visualize.plot_fields
 ```
 
+<!--
 ### ColourSystem
 
 ```{eval-rst}
@@ -760,6 +633,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Spectrum.Angular_spectrum
 ```
 
+
 ### File input and output
 
 ```{eval-rst}
@@ -771,12 +645,12 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 
     .. autofunction:: load_distribution
 ```
+-->
 
-### Device information
+## Utilities
 
 ```{eval-rst}
-    .. currentmodule:: tostada
-
-    .. autofunction:: device_info
+.. autofunction:: tostada.device_info
 ```
+
 

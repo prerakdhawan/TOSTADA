@@ -1,13 +1,18 @@
 """
 Metropolis Monte-Carlo sampling of point distributions in 2D and 3D.
 
-Generates an equilibrium configuration of interacting particles under an arbitrary isotropic pair potential u(r) and an optional external field, and returns a tostada.PointDistribution.
-The dimensionality is read from the PointDistribution (BoxSize and the spread of the z-coordinate) and the boundary conditions follow the same convention as PointDistribution.build_tree():
-`is_periodic` controls x and y, `z_periodicity` controls z. A 3D run that is periodic in x and y but open in z, a confined monolayer held by an external trap, is therefore is_periodic=True, z_periodicity=False.
+Generates an equilibrium configuration of interacting particles under an arbitrary isotropic pair potential ``u(r)``
+and an optional external field, and returns a ``tostada.PointDistribution``.
+The dimensionality is read from the ``PointDistribution`` (``BoxSize`` and the spread of the z-coordinate)
+and the boundary conditions follow the same convention as ``PointDistribution.build_tree()``:
+``is_periodic`` controls x and y, ``z_periodicity`` controls z. A 3D run that is periodic in x and y but open in z,
+a confined monolayer held by an external trap, is therefore ``is_periodic=True``, ``z_periodicity=False``.
 
-TOSTADA builds one neighbour list per sweep instead of rebuilding a cKDTree after every accepted move. The list is built with a radius of r_cut + 2*|step|, which
-keeps it exact for a whole sweep: every particle is displaced at most once per sweep and by at most |step|, a particle is still at
-its listed position when its own move is attempted, so a pair further apart than r_cut + 2*|step| at build time cannot come within r_cut of a trial position. 
+TOSTADA builds one neighbor list per sweep instead of rebuilding a ``cKDTree`` after every accepted move.
+The list is built with a radius of ``r_cut + 2*|step|``, which keeps it exact for a whole sweep:
+every particle is displaced at most once per sweep and by at most ``|step|``,
+a particle is still at its listed position when its own move is attempted,
+so a pair further apart than ``r_cut + 2*|step|`` at build time cannot come within ``r_cut`` of a trial position.
 """
 
 import numpy as np
@@ -16,16 +21,28 @@ from tostada.PointDistribution import PointDistribution
 
 def minimum_image(vec, L, periodic):
     """
-    Periodize separation vectors back into the box, along the periodic axes only. Particles in the bulk are unaffected; only pairs straddling a periodic boundary are shifted. Open axes are left alone.
+    Periodize separation vectors back into the box, along the periodic axes only.
+
+    Helper function for :class:`~tostada.monte_carlo.MonteCarlo`, not meant to be called directly.
+
+    Particles in the bulk are unaffected; only pairs straddling a periodic boundary are shifted.
+    Open axes are left alone.
 
     Parameters
     ----------
-    vec : (..., ndim) ndarray
-        Separation vectors.
-    L : (ndim,) ndarray
-        Box length along each axis.
-    periodic : (ndim,) ndarray of bool
-        Whether each axis obeys periodic boundaries.
+    vec : ~numpy.ndarray
+        Separation vectors. Array of shape ``(..., ndim)``.
+
+    L : ~numpy.ndarray
+        Box length along each axis. Array of shape ``(ndim,)``.
+
+    periodic : ~numpy.ndarray
+        Whether each axis obeys periodic boundaries. Boolean array of shape ``(ndim,)``.
+
+    Returns
+    -------
+    ~numpy.ndarray
+        Shifted separation vectors, same shape as ``vec``.
     """
     out = np.array(vec, dtype=float, copy=True)
     p = np.asarray(periodic, dtype=bool)
@@ -36,17 +53,28 @@ def minimum_image(vec, L, periodic):
 
 def wrap_coordinates(vec, L, periodic):
     """
-    Wrap coordinates back into the box along the periodic axes only, so that a particle leaving one edge reappears at the opposite one. Coordinates along a
-    periodic axis end up in [0, L), as cKDTree requires. Open axes are left alone and may be negative.
+    Wrap coordinates back into the box along the periodic axes only, so that a particle leaving one edge reappears at the opposite one.
+
+    Helper function for :class:`~tostada.monte_carlo.MonteCarlo`, not meant to be called directly.
+
+    Coordinates along a periodic axis end up in ``[0, L)``, as ``cKDTree`` requires.
+    Open axes are left alone and may be negative.
 
     Parameters
     ----------
-    vec : (..., ndim) ndarray
-        Positions.
-    L : (ndim,) ndarray
-        Box length along each axis.
-    periodic : (ndim,) ndarray of bool
-        Whether each axis obeys periodic boundaries.
+    vec : ~numpy.ndarray
+        Positions. Array of shape ``(..., ndim)``.
+
+    L : ~numpy.ndarray
+        Box length along each axis. Array of shape ``(ndim,)``.
+
+    periodic : ~numpy.ndarray
+        Whether each axis obeys periodic boundaries. Boolean array of shape ``(ndim,)``.
+
+    Returns
+    -------
+    ~numpy.ndarray
+        Wrapped coordinates, same shape as ``vec``.
     """
     out = np.array(vec, dtype=float, copy=True)
     p = np.asarray(periodic, dtype=bool)
@@ -60,47 +88,83 @@ def wrap_coordinates(vec, L, periodic):
 
 
 class MonteCarlo:
-    """
-    NVT Metropolis Monte-Carlo sampler for a tostada.PointDistribution in 2D/3D.
+    r"""
+    NVT Metropolis Monte-Carlo sampler for a :class:`~tostada.PointDistribution.PointDistribution` in 2D/3D.
 
-    Samples the Boltzmann distribution of N particles at fixed number, volume and temperature, interacting through an isotropic pair potential and an
-    optional external field. Single-particle displacement moves only.
+    Samples the Boltzmann distribution of N particles at fixed number, volume and temperature,
+    interacting through an isotropic pair potential :math:`u(r)` and an optional external field.
+    Single-particle displacement moves only. The sampler generates an equilibrium configuration
+    and :meth:`run` returns a :class:`~tostada.PointDistribution.PointDistribution`.
+
+    The probability for a trial move of a particle to be accepted is given by:
+
+    .. math::
+
+        P_\mathrm{accept} = \begin{cases}
+        1, & \Delta E \le 0\\
+        \exp(-\Delta E / k_B T), & \Delta E > 0
+        \end{cases}
+
+    The dimensionality is read (if not specified) from the :class:`~tostada.PointDistribution.PointDistribution`
+    (``BoxSize`` and the spread of the z-coordinate)
+    and the boundary conditions follow the same convention as :meth:`~tostada.PointDistribution.PointDistribution.build_tree`:
+    ``is_periodic`` controls x and y, ``z_periodicity`` controls z.
+    A 3D run that is periodic in x and y but open in z, a confined monolayer held by an external trap,
+    is therefore ``is_periodic = True``, ``z_periodicity = False``.
 
     Parameters
     ----------
-    distribution : tostada.PointDistribution
-        Initial configuration. Its BoxSize sets the simulation domain and its dmean sets the length scale of the trial displacements.
+    distribution : :class:`~tostada.PointDistribution.PointDistribution`
+        Initial configuration. Its ``BoxSize`` sets the simulation domain
+        and its ``dmean`` sets the length scale of the trial displacements.
 
     potential : callable
-        Pair potential u(r, **potential_kwargs) returning an energy for an array of pair distances r. 
-        Any function of this shape works, including tostada.Statistics.yukawa_potential_hard and the other potentials there.
+        Pair potential ``u(r, **potential_kwargs)`` returning an energy for an array of pair distances ``r``.
+        Any function of this shape works. The following potentials are provided in :mod:`~tostada.Statistics`:
+
+        - :func:`~tostada.Statistics.yukawa_potential_hard`
+
+        - :func:`~tostada.Statistics.inverse_power_potential`
+
+        - :func:`~tostada.Statistics.wca_potential`
+
+        - :func:`~tostada.Statistics.hertzian_potential`
+
+        - :func:`~tostada.Statistics.lennard_jones_potential`
+
+        - :func:`~tostada.Statistics.square_well_potential`
+
+        - :func:`~tostada.Statistics.tabulated_potential`
 
     kT : float
-        Temperature in units of the potential's energy scale (kB = 1).
+        Temperature in units of the potential's energy scale (:math:`k_B = 1`).
+        Large ``kT`` corresponds to disordered configurations, small ``kT`` to ordered ones.
 
     r_cut : float
-        Interaction range. Pairs beyond r_cut are ignored, so r_cut must be large enough that u(r_cut) is negligible. The minimum-image convention
-        requires r_cut <= L/2 along every periodic axis.
+        Interaction range. Pairs beyond ``r_cut`` are ignored, so ``r_cut`` must be large enough that ``u(r_cut)`` is negligible.
+        The minimum-image convention requires ``r_cut <= L/2`` along every periodic axis,
+        otherwise a particle may interact with two images of the same neighbor.
 
     potential_kwargs : dict, optional
-        Parameters forwarded to `potential`, e.g. dict(eps=5, kappa=0.5, ...).
+        Parameters forwarded to ``potential``, e.g. ``dict(eps=5, kappa=0.5, ...)``.
 
     external : callable, optional
-        External field u_ext(pos, **external_kwargs) acting on a single particle,
-        where pos is a length-3 position. If None, no external field is applied.
+        External field ``u_ext(pos, **external_kwargs)`` acting on a single particle,
+        where ``pos`` is a length-3 position. Along periodic axes it lies in ``[0, L)``,
+        so with ``recenter=True`` it is the returned coordinate plus ``L/2``.
+        If ``None``, no external field is applied.
 
     external_kwargs : dict, optional
-        Parameters forwarded to `external`.
+        Parameters forwarded to ``external``.
 
-    is_periodic : bool, optional
-        Periodic boundaries along x and y. Default : True.
+    is_periodic : bool, default: True
+        Periodic boundaries along x and y.
 
-    z_periodicity : bool, optional
-        Periodic boundaries along z. Set False for a slab or a confined
-        monolayer held by an external trap. Ignored in 2D. Default : False.
+    z_periodicity : bool, default: False
+        Periodic boundaries along z. Set ``False`` for a slab or a confined monolayer held by an external trap. Ignored in 2D.
 
     ndim : int, optional
-        Force 2D or 3D. If None, inferred as 3 when BoxSize[2] > 0 or the
+        Force 2D or 3D. If ``None``, inferred as 3 when ``BoxSize[2] > 0`` or the
         z-coordinates have a finite spread. Worth setting explicitly when a 2D
         distribution has been given z-coordinates by hand after construction.
 
@@ -110,16 +174,26 @@ class MonteCarlo:
     Attributes
     ----------
     E : float
-        Running total energy, updated by the accepted moves.
-    energies : list
-        Total energy after each production sweep.
-    acceptance : list
-        Acceptance ratio of each sweep.
-    samples : list
-        Configurations collected during the production run when `stride` is set
-        in run(), for ensemble averages of S(q) or g(r).
-    """
+        Running total energy, updated by the accepted moves. Is ``None`` until :meth:`run` is called.
 
+    energies : list of float
+        Total energy after each production sweep. Length ``n_sweeps``.
+
+    acceptance : list of float
+        Acceptance ratio of each sweep, including the equilibration sweeps. Length ``n_equil + n_sweeps``.
+
+    samples : list of :class:`~tostada.PointDistribution.PointDistribution`
+        Configurations collected during the production run when ``stride`` is set in :meth:`run`.
+        Length ``n_sweeps // stride``. Used for ensemble averages of :math:`\tilde{S}(q)` or :math:`G_2(r)`.
+
+    Notes
+    -----
+    TOSTADA builds one neighbor list per :meth:`sweep` instead of rebuilding a ``cKDTree`` after every accepted move.
+    The list is built with a radius of ``r_cut + 2*|step|``, which keeps it exact for a whole :meth:`sweep`:
+    every particle is displaced at most once per :meth:`sweep` and by at most ``|step|``, a particle is still at
+    its listed position when its own move is attempted, so a pair further apart than ``r_cut + 2*|step|`` at build time
+    cannot come within ``r_cut`` of a trial position.
+    """
     def __init__(self, distribution, potential, kT, r_cut,
                  potential_kwargs=None, external=None, external_kwargs=None,
                  is_periodic=True, z_periodicity=False, ndim=None, seed=None):
@@ -204,9 +278,25 @@ class MonteCarlo:
     # --------------------------------------------------------------- energies ------------------------------------------------------------------
 
     def total_energy(self, chunk=4096):
-        """
-        Total energy of the current configuration, recomputed from scratch. Pair terms are halved because each pair is visited twice; the external
-        field is counted once per particle.
+        r"""
+        Total energy of the current configuration, recomputed from scratch.
+
+        .. math::
+
+            E = \frac{1}{2} \sum_{i} \sum_{j \neq i,\, r_{ij} \le r_\mathrm{cut}} u(r_{ij}) + \sum_i u_\mathrm{ext}(\mathbf{r}_i)
+
+        The pair terms are halved because each pair is visited twice (once from each particle).
+        The external field is counted once per particle.
+
+        Parameters
+        ----------
+        chunk : int, default: 4096
+            Number of particles whose neighbor lists are held in memory at once.
+
+        Returns
+        -------
+        float
+            Total energy, in the energy units of ``potential``.
         """
         tree = self._tree()
         e_pair = 0.0
@@ -221,7 +311,18 @@ class MonteCarlo:
 
     def energy_drift(self):
         """
-        Difference between the running energy and a fresh recomputation. Should stay at round-off level; a growing drift means a bug.
+        Difference between the running energy ``self.E`` and a fresh recomputation by :meth:`total_energy`.
+
+        The running energy is updated incrementally by each accepted move, so rounding errors accumulate slowly.
+        The drift should stay at round-off level; a growing drift indicates a bug.
+
+        Returns
+        -------
+        drift : float
+            ``self.E`` minus the recomputed energy.
+
+        exact : float
+            The recomputed total energy.
         """
         exact = self.total_energy()
         return self.E - exact, exact
@@ -230,14 +331,19 @@ class MonteCarlo:
 
     def sweep(self, step, chunk=4096):
         """
-        One sweep: N attempted single-particle displacements in random order.
+        One sweep attempts ``N`` single-particle displacements in random order.
+        Each displacement is accepted with the probability given in :class:`MonteCarlo`.
+        Updates the positions of the accepted particles in place, updates the running energy ``self.E``
+        and returns the acceptance ratio of this sweep.
 
         Parameters
         ----------
-        step : (ndim,) ndarray
-            Half-width of the uniform trial displacement along each axis.
-        chunk : int, optional
-            Number of neighbour lists held at once. Lower it if memory is tight for a very large N. Default : 4096
+        step : ~numpy.ndarray
+            Array of shape ``(ndim,)`` giving the half-width of the uniform trial displacement along each axis.
+
+        chunk : int, default: 4096
+            Number of particles whose neighbor lists are held in memory at once.
+            Lower it if memory is tight for a very large N.
 
         Returns
         -------
@@ -271,44 +377,64 @@ class MonteCarlo:
             target_acceptance=0.4, stride=0, report_every=500, recenter=True,
             chunk=4096):
         """
-        Equilibrate, then sample.
+        The run has two phases: an optional **equilibration** phase of ``n_equil`` sweeps,
+        where the system relaxes from the initial configuration towards equilibrium at temperature ``kT``.
+        Its configurations are discarded, and the step size is optionally adapted to reach ``target_acceptance``.
+
+        During the **production** phase, the system is sampled for ``n_sweeps`` sweeps,
+        and the energies and, optionally, every ``stride``-th configuration are collected.
+        The step size is frozen during this phase and the system fluctuates around equilibrium.
+        Only this phase is recorded in ``self.energies`` and ``self.samples``.
+
+        To verify that the system has equilibrated,
+        check that ``self.energies`` shows no systematic drift from the first production sweep on.
+        If it does, increase ``n_equil``. With ``adapt=True``, ``self.acceptance`` (which also covers the equilibration sweeps)
+        should settle close to ``target_acceptance``. If it does not, increase ``n_equil`` or reduce ``delta``.
 
         Parameters
         ----------
         n_sweeps : int
             Number of production sweeps, after equilibration.
-        n_equil : int, optional
+
+        n_equil : int, default: 0
             Number of equilibration sweeps. Their configurations are discarded
             and only these sweeps are allowed to retune the step size.
-        delta : float, optional
-            Trial displacement in units of dmean/2, along x and y, and along z
-            when delta_z is None. Default : 1.0
-        delta_z : float, optional
+
+        delta : float, default: 1.0
+            Trial displacement in units of ``dmean/2``, along x and y, and along z
+            when ``delta_z`` is ``None``.
+
+        delta_z : float, default: None
             Separate trial displacement along z, for confined 3D systems where
             the out-of-plane motion should be smaller. Ignored in 2D.
-        adapt : bool, optional
-            Retune delta during equilibration towards `target_acceptance`. The
+
+        adapt : bool, default: True
+            Retune ``delta`` during equilibration towards ``target_acceptance``. The
             step size is frozen for the production run, because a step size that
             keeps changing with the configuration would break detailed balance.
-            Default : True
-        target_acceptance : float, optional
-            Acceptance ratio aimed for while adapting. Default : 0.4
-        stride : int, optional
-            Store a configuration every `stride` production sweeps in
-            self.samples. Use a stride of a few correlation times so the samples
-            are independent. If 0, nothing is stored. Default : 0
-        report_every : int, optional
-            Print energy and acceptance every this many sweeps. 0 silences it.
-        recenter : bool, optional
-            Return coordinates centred on the origin, matching the convention of
-            Pointprocess.poisson and the lattice generators, rather than lying
-            in [0, L). Default : True
-        chunk : int, optional
-            Passed to sweep(). Default : 4096
+
+        target_acceptance : float, default: 0.4
+            Acceptance ratio aimed for while adapting.
+
+        stride : int, default: 0
+            Store a configuration every ``stride`` production sweeps in
+            ``self.samples``. Use a stride of a few correlation times so the samples
+            are independent. If ``0``, nothing is stored.
+
+        report_every : int, default: 500
+            Print energy and acceptance every this many sweeps. ``0`` silences it.
+
+        recenter : bool, default: True
+            If ``True``, return coordinates centered on the origin, matching the convention of
+            :meth:`~tostada.pointprocess.Pointprocess.poisson` and the lattice generators, rather than lying
+            in ``[0, L)``.
+
+        chunk : int, default: 4096
+            Passed to :meth:`sweep`, see its documentation for details.
 
         Returns
         -------
-        pointconfig : tostada.PointDistribution
+        pointconfig : :class:`~tostada.PointDistribution.PointDistribution`
             The final configuration.
         """
         step = 0.5 * self.dmean * np.full(self.ndim, float(delta))
@@ -323,7 +449,7 @@ class MonteCarlo:
             if s <= n_equil:
                 if adapt:
                     step = step * (1.1 if acc > target_acceptance else 0.9)
-                    step = min(step, 0.5 * float(np.min(self.L)))
+                    step = np.minimum(step, np.where(self.L > 0, 0.5 * self.L, np.inf))
             else:
                 self.energies.append(self.E)
                 if stride and np.mod(s - n_equil, stride) == 0:
@@ -337,12 +463,28 @@ class MonteCarlo:
 
     def to_distribution(self, recenter=True):
         """
-        Wrap the current positions as a tostada.PointDistribution, padded to three columns and keeping the diameter and BoxSize of the input.
+        Wrap the current positions as a :class:`~tostada.PointDistribution.PointDistribution`,
+        padded to three columns and keeping the ``diameter`` and ``BoxSize`` of ``self.distribution``.
 
-        One substitution is made. A 3D configuration in a box whose BoxSize[2] is zero, which is what a confined monolayer built from a flat distribution
-        looks like, would make PointDistribution divide by BoxSize[2]**is_3D = 0 while computing its particle density. The third entry is replaced by 1.0
-        in that case, so the returned density and dmean are per unit area, exactly as in BoxSize=[Lx, Ly, 1]. Pass your own box to PointDistribution directly
-        if you want the thickness counted.
+        ``BoxSize[2]`` is replaced by ``1.0`` if it is zero in a 3D configuration whose z-coordinates have a finite spread.
+        This is what a confined monolayer built from a flat distribution looks like.
+        Without the replacement, :class:`~tostada.PointDistribution.PointDistribution` would divide by ``BoxSize[2]**is_3D`` = ``0``
+        while computing its particle density. With it, the returned ``particledensity`` and ``dmean`` are per unit area,
+        exactly as in ``BoxSize`` = ``[Lx, Ly, 1]``. Pass your own box to :class:`~tostada.PointDistribution.PointDistribution`
+        directly if you want the thickness counted.
+
+        Parameters
+        ----------
+        recenter : bool, default: True
+            If ``True``, return coordinates centered on the origin, matching the convention of
+            :meth:`~tostada.pointprocess.Pointprocess.poisson` and the lattice generators, rather than lying
+            in ``[0, L)``. Only periodic axes are shifted.
+
+        Returns
+        -------
+        :class:`~tostada.PointDistribution.PointDistribution`
+            The current configuration, with ``diameter`` and ``BoxSize`` taken from ``self.distribution``
+            (``BoxSize[2]`` possibly replaced, see above).
         """
         p = np.zeros((self.N, 3))
         p[:, :self.ndim] = self.pos

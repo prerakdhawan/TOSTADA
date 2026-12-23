@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.0 - 2026-12-23
+
+### Added
+- Scheme and model inputs in phasefield_microstructure
+- Module maturity status of the repository in README
+
+### Changed
+- Spectral density now normalized with resolution^ndim
+- Default computation of hyperuniformity turned off
+- Reworked lattice particle method elasticity: spring constants, affine periodic shifts, homogenization normalization and Reuss shear modulus.
+- Documented that scheme='euler' integrates in pixel units: resolution does not enter its dynamics, so gamma, D and q0 are per-pixel, and the two schemes coincide only at q0 = 1.
+- Corrected default factor in dmean_from_qpeak for triangular arrangements.
+
+### Fixed
+- tau normalization in PhaseDistribution. Uses volume fraction and user-defined characteristic length.
+- Corrected default factor in dmean_from_qpeak for triangular arrangements.
+- Baseline and weight normalization G2(r) computed from S(q) in `pair_corr_Sq_jax` for weighted particle distributions. 
+- Fixed color_system against silent fallbacks and crashes.
+- Corrected white-point scaling and intensity normalization in color_systems.
+- Target definition in reciprocal_space_optimization for stealthy distributions directly from Pointprocess.
+- NaN blow-up in long semi-implicit phase-field runs. Re-symmetrised the Hermitian planes of the half-spectrum in each time step.
+- Moved damage-loop, exclusion tracking to GPU and added peak force and strain energy history in LatticeParticleMethod. 
+
 ## 0.10.0 - 2026-12-16
 
 ### Added
