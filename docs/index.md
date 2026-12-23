@@ -47,7 +47,7 @@ Export/Import of distributions <physics/export_import_distributions>
 :caption: API
 
 tutorials/index
-Refrence <API_refrence/index>
+API reference <API_reference/index>
 ```
 
 ## Notation
