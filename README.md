@@ -99,6 +99,8 @@ pip install -e .[dev]
 ```
 
 <!-- ipynb-usage-end -->
+
+<!-- introduction2-start -->
 ## Module maturity
 | Module | Status |
 |---|---|
@@ -124,3 +126,5 @@ Feel free to reach out to the maintainer:
 
 Prerak Dhawan
 prerak.dhawan@physik.uni-halle.de
+
+<!-- introduction2-end -->
