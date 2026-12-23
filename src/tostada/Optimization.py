@@ -85,7 +85,7 @@ class Optimization:
         Note that ``Qmax`` must be larger than the maximum :math:`q` in the target :math:`T(q)`, i.e., :math:`q_f`.
 
     Target : ~numpy.ndarray, optional
-        Target structure factor of the shape ``(3, n_ky, 2*n_kx - 1)`` to be matched.
+        Target structure factor of the shape ``(3, n_qy, 2*n_qx - 1)`` to be matched.
         It is on the same grid as :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`,
         i.e. :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]`.
         If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
@@ -338,14 +338,14 @@ class Optimization:
         Parameters
         ----------
         Sq_term : jax.Array, default: None
-            Array of shape ``(n_ky, 2*n_kx - 1)`` for the full grid or ``(M,)`` for the points of the ROI containing the structure factor
+            Array of shape ``(n_qy, 2*n_qx - 1)`` for the full grid or ``(M,)`` for the points of the ROI containing the structure factor
             (zero outside the ROI on the full grid). Only used for ``trend='hard'``,
             which is currently not used by :meth:`optimize` (there the weights are set in :meth:`build_roi`).
             For ``trend='soft'`` it can be ``None``.
 
         Sq : list or jax.Array, optional
             Wave vectors, where ``Sq[0]`` contains :math:`q_x` and ``Sq[1]`` contains :math:`q_y`.
-            Either the full grid of shape ``(3, n_ky, 2*n_kx - 1)`` (the third entry is :math:`\tilde{S}`),
+            Either the full grid of shape ``(3, n_qy, 2*n_qx - 1)`` (the third entry is :math:`\tilde{S}`),
             or the list ``[KX_roi, KY_roi]`` with two arrays of shape ``(M,)`` (currently used by :meth:`optimize`).
             Required for ``trend='soft'``, not used for ``trend='hard'``.
 
@@ -506,7 +506,7 @@ class Optimization:
 
         Further attributes:
 
-        - ``self.Sq``: Structure factor of the initial positions on the full grid of shape ``(3, n_ky, 2*n_kx - 1)``, in the form :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]` (see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`).
+        - ``self.Sq``: Structure factor of the initial positions on the full grid of shape ``(3, n_qy, 2*n_qx - 1)``, in the form :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]` (see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`).
         - ``self._Vtab``, ``self._r_cut``: Table ``(r, V, dV/dr)`` of the pair weights :math:`V(r)` and the distance beyond which it is set to zero, see :meth:`build_vtable`. If ``D0`` is ``0`` (or ``None``), ``self._Vtab`` is ``None``.
 
         Parameters
@@ -604,10 +604,10 @@ class Optimization:
         ----------
         u : ~numpy.ndarray
             Array of shape ``(K,)`` containing the Fourier coefficients of the pair weight on the full q-grid.
-            ``K = n_ky * (2*n_kx - 1)`` is the number of points of the grid (not the number ``M`` of points in the ROI).
+            ``K = n_qy * (2*n_qx - 1)`` is the number of points of the grid (not the number ``M`` of points in the ROI).
 
         qdist : ~numpy.ndarray
-            Array of shape ``(n_ky, 2*n_kx - 1)`` containing the :math:`|\mathbf{q}|` of the full q-grid.
+            Array of shape ``(n_qy, 2*n_qx - 1)`` containing the :math:`|\mathbf{q}|` of the full q-grid.
             It is flattened inside the function and therefore has to match ``u``.
 
         D0g : float
@@ -779,7 +779,7 @@ class Optimization:
         Returns
         -------
         Target : ~numpy.ndarray
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in the form :math:`[q_x, q_y, \tilde{S}_\mathrm{target}(q_x, q_y)]`,
+            Array of shape ``(3, n_qy, 2*n_qx - 1)`` in the form :math:`[q_x, q_y, \tilde{S}_\mathrm{target}(q_x, q_y)]`,
             which can be used as ``Target`` of the :class:`Optimization`.
         """
         Sq_ = np.vstack([np.array([0,0]),Sq_target]) # Added S(0)=0 for full interpolation range

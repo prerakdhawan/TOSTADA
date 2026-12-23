@@ -605,7 +605,7 @@ class Pointprocess:
         target : ~numpy.ndarray
             Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, \tilde{S}(q)`,
             where :math:`q` has to reach the corners of the q-grid (slightly beyond :math:`\sqrt{2} \cdot Q_\mathrm{max}`),
-            or a 2D target of shape ``(3, n_ky, 2*n_kx - 1)`` containing :math:`q_x, q_y, \tilde{S}`,
+            or a 2D target of shape ``(3, n_qy, 2*n_qx - 1)`` containing :math:`q_x, q_y, \tilde{S}`,
             given on the grid of :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom` up to ``Qmax``.
 
         Qmax : float

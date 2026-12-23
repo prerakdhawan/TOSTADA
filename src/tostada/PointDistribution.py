@@ -247,7 +247,7 @@ class PointDistribution:
         Returns
         -------
         Sq : jax.Array
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D,
+            Array of shape ``(3, n_qy, 2*n_qx - 1)`` in 2D or ``(4, n_qy, 2*n_qx - 1, n_qz)`` in 3D,
             see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
             Structure factor (2D or 3D) along with its wave vectors.
 
@@ -704,14 +704,14 @@ class PointDistribution:
         Parameters
         ----------
         data : jax.Array
-            Array of shape ``(3, n_ky, n_kx)`` in 2D or ``(4, n_ky, n_kx, n_kz)`` in 3D.
+            Array of shape ``(3, n_qy, n_qx)`` in 2D or ``(4, n_qy, n_qx, n_qz)`` in 3D.
             Half-arrays to be extruded with symmetry condition. ``data[0]``, ``data[1]``, ... are mapping vectors
             and ``data[-1]`` is array with Hermitian symmetry.
 
         Returns
         -------
         Data_full : jax.Array
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D.
+            Array of shape ``(3, n_qy, 2*n_qx - 1)`` in 2D or ``(4, n_qy, 2*n_qx - 1, n_qz)`` in 3D.
             Full data array after applying Hermitian symmetry.
         """
         Data_full = []
@@ -768,8 +768,8 @@ class PointDistribution:
             Reciprocal space resolution along z-axis. Note: will be set to default if ``dkx`` is ``None``.
 
         k_vecs : ~numpy.ndarray or jax.Array, optional
-            Array of shape ``(2, n_ky, n_kx)`` in 2D or ``(3, n_ky, n_kx, n_kz)`` in 3D.
-            Meshgrid of wave vectors ``[KX, KY, KZ]``. If ``None``, constructs them from ``kmax`` and ``dkx, dky, dkz``.
+            Array of shape ``(2, n_qy, n_qx)`` in 2D or ``(3, n_qy, n_qx, n_qz)`` in 3D.
+            Meshgrid of wave vectors :math:`[q_x, q_y, q_z]`. If ``None``, constructs them from ``kmax`` and ``dkx, dky, dkz``.
             Note: Overrules ``kmax``, ``dkx``, ``dky`` and ``dkz``. For real weights, Hermitian symmetry is applied afterwards,
             so ``k_vecs`` should only contain :math:`q_x \geq 0`, starting at :math:`q_x = 0`.
 
@@ -780,11 +780,11 @@ class PointDistribution:
         Returns
         -------
         Sdata : jax.Array
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D,
-            or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D: [KX, KY, (KZ), :math:`\tilde{S}(\mathbf{q})`].
-            Wave vectors ``[KX, KY, (KZ)]`` followed by the structure factor :math:`\tilde{S}(\mathbf{q})`,
-            after applying Hermitian symmetry. ``n_kx`` is the number of values with :math:`q_x \geq 0`.
-            ``n_ky`` and ``n_kz`` are the numbers of all :math:`q_y` and :math:`q_z` values.
+            Array of shape ``(3, n_qy, 2*n_qx - 1)`` in 2D,
+            or ``(4, n_qy, 2*n_qx - 1, n_qz)`` in 3D: :math:`[q_x, q_y, (q_z), \tilde{S}(\mathbf{q})]`.
+            Wave vectors :math:`[q_x, q_y, (q_z)]` followed by the structure factor :math:`\tilde{S}(\mathbf{q})`,
+            after applying Hermitian symmetry. ``n_qx`` is the number of values with :math:`q_x \geq 0`.
+            ``n_qy`` and ``n_qz`` are the numbers of all :math:`q_y` and :math:`q_z` values.
         """
         custom_pos = custom_pos if custom_pos is not None else self.positions
         #weights = jnp.ones(custom_pos.shape[0])[:,None] if self.weights is None else jnp.array(self.weights)[:,None]
@@ -882,14 +882,14 @@ class PointDistribution:
             Reciprocal space resolution along z-axis. Note: will be set to default if ``dkx`` is ``None``.
 
         k_vecs : ~numpy.ndarray or jax.Array, optional
-            Array of shape ``(2, n_kx, n_ky)`` in 2D or ``(3, n_kx, n_ky, n_kz)`` in 3D.
-            Meshgrid of wave vectors ``[KX,KY,KZ]`` for the tensor product. If ``None``,
-            ``KX, KY, (KZ)`` will be constructed from ``dkx, dky, dkz``. Note: Overrules ``kmax``, ``dkx``, ``dky``, and ``dkz``.
+            Array of shape ``(2, n_qx, n_qy)`` in 2D or ``(3, n_qx, n_qy, n_qz)`` in 3D.
+            Meshgrid of wave vectors :math:`[q_x, q_y, q_z]` for the tensor product. If ``None``,
+            :math:`q_x, q_y, (q_z)` will be constructed from ``dkx, dky, dkz``. Note: Overrules ``kmax``, ``dkx``, ``dky``, and ``dkz``.
 
         Returns
         -------
         Ndata : jax.Array
-            Array of shape ``(3, n_kx, n_ky)`` in 2D or ``(4, n_kx, n_ky, n_kz)`` in 3D: [KX, KY, (KZ), :math:`n(\mathbf{q})`].
+            Array of shape ``(3, n_qx, n_qy)`` in 2D or ``(4, n_qx, n_qy, n_qz)`` in 3D: :math:`[q_x, q_y, (q_z), n(\mathbf{q})]`.
             :math:`n(\mathbf{q})` is the complex collective density, after applying Hermitian symmetry.
         """
         #TODO: Update Docstrings after fixing function
@@ -1057,9 +1057,9 @@ class PointDistribution:
         Parameters
         ----------
         Sq : jax.Array, optional
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D,
+            Array of shape ``(3, n_qy, 2*n_qx - 1)`` in 2D or ``(4, n_qy, 2*n_qx - 1, n_qz)`` in 3D,
             as returned by :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`. The q-grid has to be square (cubic), i.e.
-            ``n_ky = 2*n_kx - 1`` (``= n_kz``). Structure factor to be used for pair correlation evaluation. If ``None``,
+            ``n_qy = 2*n_qx - 1`` (``= n_qz``). Structure factor to be used for pair correlation evaluation. If ``None``,
             computes the structure factor using ``self.Sk_jax_custom()``.
 
         kmax : float, default: None
@@ -1609,7 +1609,7 @@ class PointDistribution:
         Returns
         -------
         Xq_j : jax.Array
-            Array of shape ``(n_ky, 2*n_kx - 1)`` in 2D or ``(n_ky, 2*n_kx - 1, n_kz)`` in 3D.
+            Array of shape ``(n_qy, 2*n_qx - 1)`` in 2D or ``(n_qy, 2*n_qx - 1, n_qz)`` in 3D.
             Spectral density for the point distribution, on the same q-grid as
             :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
         """
@@ -1641,7 +1641,7 @@ class PointDistribution:
         Returns
         -------
         chi : float
-            Chi value for the HuD pattern. The normalization factor ``k0`` is taken as ``2pi/self.dmean``.
+            Chi value for the HuD pattern. The normalization factor :math:`q_0` is taken as ``2pi/self.dmean``.
         """
         if (mode!='circle'):
             if (np.isscalar(Q)):
