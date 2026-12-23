@@ -184,7 +184,7 @@ class MonteCarlo:
 
     samples : list of :class:`~tostada.PointDistribution.PointDistribution`
         Configurations collected during the production run when ``stride`` is set in :meth:`run`.
-        Length ``n_sweeps // stride``. Used for ensemble averages of :math:`S(q)` or :math:`g_2(r)`.
+        Length ``n_sweeps // stride``. Used for ensemble averages of :math:`\tilde{S}(q)` or :math:`g_2(r)`.
 
     Notes
     -----

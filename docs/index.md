@@ -50,6 +50,11 @@ tutorials/index
 Refrence <API_refrence/index>
 ```
 
+## Notation
+
+Reciprocal-space quantities are written in **q** throughout this documentation: the structure factor $S(q)$ and the spectral density $\tilde{\chi}_V(q)$.
+Some lower-level arguments inherited from earlier versions are named with `k` (`kmax`, `dkx`, `dky`, `dkz`, `k_vecs`) and refer to the same quantity. These will be renamed to `q` in future releases with the old names kept as deprecated aliases.
+
 
 
 

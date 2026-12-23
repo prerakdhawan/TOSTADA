@@ -234,7 +234,7 @@ class PointDistribution:
         Parameters
         ----------
         kmax : float
-            Maximum wave number along each axis for the S(q) computation.
+            Maximum wave number along each axis for the :math:`\tilde{S}(q)` computation.
 
         dkx : float, default: ``2*np.pi/self.BoxSize[0]``
             Resolution for averaging, see :func:`~tostada.Statistics.angular_average`.
@@ -253,7 +253,7 @@ class PointDistribution:
 
         Sq_averaged : ~numpy.ndarray
             Array of shape ``(n_q, 2)``, where ``n_q`` is the number of non-empty radial bins. First column: q,
-            second column: angular average of S(q). Angular-average of the structure factor computed in Statistics.py.
+            second column: angular average of :math:`\tilde{S}(q)`. Angular-average of the structure factor computed in Statistics.py.
         """
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
         batch_size_fac=kwargs.get('batch_size_fac',100)
@@ -264,7 +264,7 @@ class PointDistribution:
     
     def RealSpaceCorrelations(self,dr=None,custom_pos=None, r_max=None, custom_bins=None, is_periodic=False):
         r"""
-        Computes the real-space correlation function (pair correlation function :math:`g_2`) and its angular average.
+        Computes the real-space correlation function (pair correlation function :math:`G_2(\mathbf{r})`) and its angular average.
         For details, refer to :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`.
 
         Parameters
@@ -294,7 +294,7 @@ class PointDistribution:
 
         G2r_averaged : ~numpy.ndarray
             Array of shape ``(n_r, 2)``, where ``n_r`` is the number of radial bins.
-            First column: distance r, second column: angular average of :math:`g_2`. Empty bins are ``NaN``.
+            First column: distance r, second column: angular average of :math:`G_2`. Empty bins are ``NaN``.
         """
         dr = np.sqrt(2)*6*self.dmean/100 if dr is None else dr
         self.G2r = self.Pair_correlation(dr=dr, custom_pos=custom_pos, r_max=r_max, custom_bins=custom_bins,is_periodic=is_periodic)
@@ -302,15 +302,16 @@ class PointDistribution:
         return self.G2r,self.G2r_averaged
     
     def Hyperuniformity_data(self,hud_class=False,kmax=80,dkx=None,pad=1,roi=20,fwhm=True,**kwargs):
-        """
-        Spectral width (FWHM) and hyperuniformity index H of the point distribution.
+        r"""
+        Spectral width :math:`\Delta q` (FWHM) and hyperuniformity index H of the point distribution.
 
         Thin wrapper around :func:`~tostada.Statistics.fwhm_and_H`, which holds the full description of the estimator, its model
         and its limitations. This method recomputes the angularly averaged structure factor on every call, prints a summary,
         and returns the raw result.
 
-        The hyperuniformity index is ``H = S0 / S(q_peak)``, obtained by fitting ``S(q) = S0 + A q**alpha`` to the small-``q`` data,
-        where ``S(q_peak)`` is the height of the first dominant structural peak. H is dimensionless
+        The hyperuniformity index is :math:`H = S_0 / \tilde{S}(q_\mathrm{peak})`,
+        obtained by fitting :math:`\tilde{S}(q) = S_0 + A q^\alpha` to the small-``q`` data,
+        where :math:`\tilde{S}(q_\mathrm{peak})` is the height of the first dominant structural peak. H is dimensionless
         and never negative: ``H = 0`` means the level at zero wave vector lies below what this measurement can resolve,
         **not** that the distribution is perfectly hyperuniform. Pass ``fit_param=True`` to print the resolution ``sigma_H`` alongside
         it, and quote the pair.
@@ -319,7 +320,7 @@ class PointDistribution:
         ----------
         hud_class : bool, default: False
             If ``True``, also return the amplitude ``A`` and exponent ``alpha`` of
-            the small-``q`` fit. ``alpha`` classifies the hyperuniformity:
+            the small-``q`` fit. :math:`\alpha` classifies the hyperuniformity:
             greater than 1 is class I, equal to 1 class II, between 0 and 1 class III.
 
         kmax : float, default: 80
@@ -400,19 +401,19 @@ class PointDistribution:
 
         .. math::
 
-            \tau = \frac{\Omega_d}{(2 \pi D)^d}\int^{q_\mathrm{max}} \left( \frac{S(q) - w}{\rho} \right)^2 q^{d-1} dq
+            \tau = \frac{\Omega_d}{(2 \pi D)^d}\int^{q_\mathrm{max}} \left( \frac{\tilde{S}(q) - w}{\rho} \right)^2 q^{d-1} dq
 
         where :math:`\rho` is the particle density, :math:`D = \rho^{-1/d}` is the mean inter-particle distance,
         :math:`\Omega_d` is :math:`2\pi` in 2D and :math:`4\pi` in 3D, and :math:`w` is the mean squared weight (1 without weights).
 
         Here, :math:`\tau` is computed using the angular-averaged structure factor
         and since the integration is cut off, this metric is dependent on what is the largest :math:`q_{max}` used
-        for computing :math:`S(q)` and what is the largest ``q_threshold`` used in numerical integration.
+        for computing :math:`\tilde{S}(q)` and what is the largest ``q_threshold`` used in numerical integration.
 
         Parameters
         ----------
         kmax : float, default: 80
-            Maximum wave number along each axis for the S(q) computation.
+            Maximum wave number along each axis for the :math:`\tilde{S}(q)` computation.
 
         q_threshold : float, default: None
             Largest q used for the summation (exclusive) in :func:`~tostada.Statistics.tau`. If ``None``,
@@ -453,7 +454,7 @@ class PointDistribution:
     
     def Dmean_from_q(self,factor=2/np.sqrt(3),kmax=100):
         r"""
-        Calculate mean center-to-center distance of objects from structure factor S(q).
+        Calculate mean center-to-center distance of objects from structure factor :math:`\tilde{S}(q)`.
         See :func:`~tostada.Statistics.dmean_from_qpeak` for further details.
 
         Parameters
@@ -463,7 +464,7 @@ class PointDistribution:
             Passed to :func:`~tostada.Statistics.dmean_from_qpeak`, see its documentation for further details.
 
         kmax : float, default: 100
-            Maximum wave number along each axis for the S(q) computation.
+            Maximum wave number along each axis for the :math:`\tilde{S}(q)` computation.
             Is only used if :class:`~tostada.PointDistribution.PointDistribution` does not already have ``Sq_averaged`` computed.
 
         Returns
@@ -607,7 +608,7 @@ class PointDistribution:
         return chosen
     
     def compute_morphology(self,smax=6,**kwargs):
-        """
+        r"""
         Construct a :class:`~tostada.Statistics.Morphology` object containing the shape properties of the objects/voids. Currently,
         yields center-of-mass (comparable to ``self.positions``) of each arbitrarily shaped object/void,
         their interfacial length (perimeter) and the shape descriptors capturing the local s-fold symmetries in the system.
@@ -617,7 +618,7 @@ class PointDistribution:
         ----------
         smax : int, default: 6
             Maximum order until which the structure metrics are to be evaluated. For example,
-            ``smax=6`` captures the Minkowski structure metrics :math:`q_0, q_1, ..., q_6`.
+            ``smax=6`` captures the Minkowski structure metrics :math:`\psi_0, \psi_1, ..., \psi_6`.
 
         **kwargs : dict, optional
             Additional keyword arguments to be passed to the :class:`~tostada.Statistics.Morphology` constructor.
@@ -695,8 +696,10 @@ class PointDistribution:
 
     def Hermitiansymmetry(self, data):
         r"""
-        Uses Hermitian symmetry for creating full data in 2D/3D. Currently only used for the structure factor for :math:`S(-k) = S(k)`.
-        For the mapping vectors (without the symmetry), ``kx`` is mirrored with flipped sign, ``ky`` and ``kz`` are repeated.
+        Uses Hermitian symmetry for creating full data in 2D/3D.
+        Currently only used for the structure factor for :math:`\tilde{S}(-\mathbf{q}) = \tilde{S}(\mathbf{q})`.
+        For the mapping vectors (without the symmetry), :math:`q_x` is mirrored with flipped sign,
+        :math:`q_y` and :math:`q_z` are repeated.
 
         Parameters
         ----------
@@ -768,7 +771,7 @@ class PointDistribution:
             Array of shape ``(2, n_ky, n_kx)`` in 2D or ``(3, n_ky, n_kx, n_kz)`` in 3D.
             Meshgrid of wave vectors ``[KX, KY, KZ]``. If ``None``, constructs them from ``kmax`` and ``dkx, dky, dkz``.
             Note: Overrules ``kmax``, ``dkx``, ``dky`` and ``dkz``. For real weights, Hermitian symmetry is applied afterwards,
-            so ``k_vecs`` should only contain ``kx >= 0``, starting at ``kx = 0``.
+            so ``k_vecs`` should only contain :math:`q_x \geq 0`, starting at :math:`q_x = 0`.
 
         batch_size_fac : int, default: 30
             How to chunk the ``(qx,qy,qz,x,y,z)`` mesh for the computation. For large ``kmax`` or large spatial domains,
@@ -777,9 +780,11 @@ class PointDistribution:
         Returns
         -------
         Sdata : jax.Array
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D: [KX, KY, (KZ), S(k)].
-            Wave vectors ``[KX, KY, (KZ)]`` followed by the structure factor S(k), after applying Hermitian symmetry.
-            ``n_kx`` is the number of values with ``kx >= 0``. ``n_ky`` and ``n_kz`` are the numbers of all ``ky`` and ``kz`` values.
+            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D,
+            or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D: [KX, KY, (KZ), :math:`\tilde{S}(\mathbf{q})`].
+            Wave vectors ``[KX, KY, (KZ)]`` followed by the structure factor :math:`\tilde{S}(\mathbf{q})`,
+            after applying Hermitian symmetry. ``n_kx`` is the number of values with :math:`q_x \geq 0`.
+            ``n_ky`` and ``n_kz`` are the numbers of all :math:`q_y` and :math:`q_z` values.
         """
         custom_pos = custom_pos if custom_pos is not None else self.positions
         #weights = jnp.ones(custom_pos.shape[0])[:,None] if self.weights is None else jnp.array(self.weights)[:,None]
@@ -856,7 +861,7 @@ class PointDistribution:
     
     def nk_jax_custom(self,kmax,custom_pos=None,dkx=None,dky=None,dkz=None,k_vecs=None):
         r"""
-        Compute the collective densities n(k) of the point distribution in 2D or 3D using Hermitian symmetry.
+        Compute the collective densities :math:`n(\mathbf{q})` of the point distribution in 2D or 3D using Hermitian symmetry.
         Also CUDA enabled for 3D point distributions. For optimizations, use gradients of this function.
 
         Parameters
@@ -884,8 +889,8 @@ class PointDistribution:
         Returns
         -------
         Ndata : jax.Array
-            Array of shape ``(3, n_kx, n_ky)`` in 2D or ``(4, n_kx, n_ky, n_kz)`` in 3D: [KX, KY, (KZ), n(k)].
-            n(k) is the complex collective density, after applying Hermitian symmetry.
+            Array of shape ``(3, n_kx, n_ky)`` in 2D or ``(4, n_kx, n_ky, n_kz)`` in 3D: [KX, KY, (KZ), :math:`n(\mathbf{q})`].
+            :math:`n(\mathbf{q})` is the complex collective density, after applying Hermitian symmetry.
         """
         #TODO: Update Docstrings after fixing function
         #TODO: complex conjugation is missing for the mirrored half: n(-k) = conj(n(k)).
@@ -953,12 +958,12 @@ class PointDistribution:
 
     def Pair_correlation(self,custom_pos=None, r_max=None, dr=None,custom_bins=None, is_periodic=False):
         r"""
-        Pair correlation function :math:`g_2(\vec{r})` for the weighted/un-weighted point distribution in 2D/3D.
+        Pair correlation function :math:`G_2(\mathbf{r})` for the weighted/un-weighted point distribution in 2D/3D.
         Uses an Nd-histogram of all pair difference vectors and is hence non-differentiable. For differentiability,
         either use Kernel-Density-Estimation or the structure factor (FFT) implementation.
 
         Normalized against the ideal-gas expectation, so an uncorrelated point distribution gives
-        :math:`g_2 = 1` at every separation.
+        :math:`G_2 = 1` at every separation.
 
         Parameters
         ----------
@@ -971,7 +976,7 @@ class PointDistribution:
 
         dr : float, default: ``r_max / 100``
             Width of the default bins. Bins are anchored so that one is centered exactly on
-            :math:`\vec{r} = 0` for any ``dr``.
+            :math:`\mathbf{r} = 0` for any ``dr``.
 
         custom_bins : ~numpy.ndarray, optional
             1D array of shape ``(n_bins + 1,)`` with bin edges, used for every axis. If ``None``, edges are generated from ``r_max``
@@ -991,7 +996,7 @@ class PointDistribution:
         G2data : jax.Array
             Array of shape ``(3, n_bins, n_bins)`` in 2D or ``(4, n_bins, n_bins, n_bins)`` in 3D.
             ``G2data[:-1]`` are the grids of the difference vector components (bin centers) and
-            ``G2data[-1]`` is :math:`g_2`. ``n_bins`` is the number of bin edges minus one.
+            ``G2data[-1]`` is :math:`G_2`. ``n_bins`` is the number of bin edges minus one.
 
         """
         if r_max is None:
@@ -1053,7 +1058,7 @@ class PointDistribution:
         ----------
         Sq : jax.Array, optional
             Array of shape ``(3, n_ky, 2*n_kx - 1)`` in 2D or ``(4, n_ky, 2*n_kx - 1, n_kz)`` in 3D,
-            as returned by :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`. The k-grid has to be square (cubic), i.e.
+            as returned by :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`. The q-grid has to be square (cubic), i.e.
             ``n_ky = 2*n_kx - 1`` (``= n_kz``). Structure factor to be used for pair correlation evaluation. If ``None``,
             computes the structure factor using ``self.Sk_jax_custom()``.
 
@@ -1095,7 +1100,7 @@ class PointDistribution:
     
     def compute_principal_ACF(self, G2data=None, width=2, **kwargs):
         r"""
-        Cuts of :math:`g_2(\vec{r})` along the principal axes, as the point distribution counterpart of
+        Cuts of :math:`G_2(\mathbf{r})` along the principal axes, as the point distribution counterpart of
         :meth:`~tostada.PhaseDistribution.PhaseDistribution.compute_principal_ACF`. Unlike the phase version,
         the axis coordinates are read directly from ``G2data`` rather than rebuilt from a pixel index and ``self.resolution``.
 
@@ -1115,7 +1120,7 @@ class PointDistribution:
         Returns
         -------
         ACFdata : ~numpy.ndarray
-            Array of shape ``(ndim, n, 2)``, one cut per principal axis. Column 0 is the distance, column 1 is :math:`g_2`.
+            Array of shape ``(ndim, n, 2)``, one cut per principal axis. Column 0 is the distance, column 1 is :math:`G_2`.
         """
         if G2data is None:
             G2data = self.Pair_correlation(**kwargs)
@@ -1605,7 +1610,7 @@ class PointDistribution:
         -------
         Xq_j : jax.Array
             Array of shape ``(n_ky, 2*n_kx - 1)`` in 2D or ``(n_ky, 2*n_kx - 1, n_kz)`` in 3D.
-            Spectral density for the point distribution, on the same k-grid as
+            Spectral density for the point distribution, on the same q-grid as
             :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
         """
         #TODO: value at k=0: the limit is pi*(diameter/2)^2, the code uses 2*pi*(diameter/2)^2.
@@ -1620,16 +1625,17 @@ class PointDistribution:
 
     def hyperuniformity_chi(self,Q,mode='circle'):
         r"""
-        Chi value for a stealthy HuD pattern for a given Q. It is the ratio of the number of independent wave vectors with ``Sq=0``
+        Chi value for a stealthy HuD pattern for a given Q.
+        It is the ratio of the number of independent wave vectors with :math:`\tilde{S}(\mathbf{q}) = 0`
         to the number of degrees of freedom :math:`d (N - 1)`. Only for 2D.
 
         Parameters
         ----------
         Q : float or list of float
-            Q until which S(Q) = 0.
+            q until which :math:`\tilde{S}(\mathbf{Q}) = 0`.
 
         mode : str, default: 'circle'
-            If ``'circle'``, assumes S(Q) = 0 in a circle of radius Q. If not ``'circle'``,
+            If ``'circle'``, assumes :math:`\tilde{S}(Q) = 0` in a circle of radius Q. If not ``'circle'``,
             assumes a rectangle of size ``2Q[0] x 2Q[1]``.
 
         Returns
@@ -1648,7 +1654,7 @@ class PointDistribution:
         
     def Q_from_chi(self,chi,dmean=None,mode='circle'):
         r"""
-        For a given chi, returns the Q_limit until which S(Q) should be zero. Only for 2D.
+        For a given chi, returns the Q_limit until which :math:`\tilde{S}(Q)` should be zero. Only for 2D.
 
         Parameters
         ----------
@@ -1665,7 +1671,7 @@ class PointDistribution:
         Returns
         -------
         Q_limit : float
-            Wave number limit up to which S(Q) should be zero. If ``mode`` is ``'circle'``, it is the radius
+            Wave number limit up to which :math:`\tilde{S}(Q)` should be zero. If ``mode`` is ``'circle'``, it is the radius
             of the circle. Otherwise it is half the side length of a square of size ``2*Q_limit x 2*Q_limit``.
         """
         Dmean = self.dmean if dmean is None else dmean

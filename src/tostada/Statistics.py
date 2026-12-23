@@ -52,36 +52,41 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
                smooth=False, smooth_window=5, peak_factor=0.5, fit_param=False,
                q_fit_max=None, q_fit_frac=0.45, peak_prominence=0.10, median_window=5):
     r"""
-    Full-width at half-maximum (FWHM) and hyperuniformity index H of a 1D spectral density or structure factor.
+    Full-width at half-maximum (FWHM) :math:`\Delta q` and hyperuniformity index H of a 1D spectral density or structure factor.
     Intended for hyperuniform disordered (HuD) processes. The input is the radially averaged reciprocal-space data,
     typically produced by :func:`~tostada.Statistics.angular_average`.
 
-    The small-``q`` data are fitted to ``X(q) = S0 + A q**alpha``, and the hyperuniformity index is the dimensionless ratio
-    ``H = S0 / X(q_peak)``, where ``S0`` is the fitted residual level at zero wave vector
-    and ``X(q_peak)`` is the height of the first dominant structural peak.
+    The small-``q`` data are fitted to :math:`\tilde{S}(q) = S_0 + A q^\alpha` (analogously :math:`\tilde{\chi}_V`),
+    and the hyperuniformity index is the dimensionless ratio :math:`H = S_0 / \tilde{S}(q_\mathrm{peak})`,
+    where :math:`S_0` is the fitted residual level at zero wave vector
+    and :math:`\tilde{S}(q_\mathrm{peak})` is the height of the first dominant structural peak.
     Smaller H means long-wavelength density fluctuations are more strongly suppressed.
 
-    Because ``X`` is a power spectrum, ``X(0)`` cannot be negative. The fit leaves ``S0`` free in sign so that it converges to a
-    well-defined optimum, and the physical constraint is then applied to the result: if the fit returns ``S0 <= 0``,
-    the sample's ``X(0)`` lies below what this measurement can resolve and H is reported as exactly 0.
+    Because :math:`\tilde{S}` is a power spectrum, :math:`\tilde{S}(0)` cannot be negative.
+    The fit leaves :math:`S_0` free in sign so that it converges to a well-defined optimum,
+    and the physical constraint is then applied to the result: if the fit returns :math:`S_0 \leq 0`,
+    the sample's :math:`\tilde{S}(0)` lies below what this measurement can resolve and H is reported as exactly 0.
 
-    The exponent ``alpha`` of the same fit classifies the hyperuniformity: greater than 1 is class I, equal to 1 class II, between 0
-    and 1 class III. Because H and ``alpha`` come from a single fit they are always mutually consistent.
-    Anti-hyperuniform samples (``alpha`` below 0) cannot be identified by this model,
-    since ``q**alpha`` becomes degenerate with ``S0`` as ``alpha`` approaches 0.
+    The exponent :math:`\alpha` of the same fit classifies the hyperuniformity: greater than 1 is class I, equal to 1 class II, between 0
+    and 1 class III. Because :math:`H` and :math:`\alpha` come from a single fit they are always mutually consistent.
+    Anti-hyperuniform samples (:math:`\alpha` below 0) cannot be identified by this model,
+    since :math:`q^\alpha` becomes degenerate with :math:`S_0` as :math:`\alpha` approaches 0.
 
     By default the small-``q`` fit window is chosen automatically as ``q < q_fit_frac * q_peak``, so it scales with the structure itself
-    and is independent of the FFT grid. This is what keeps H and ``alpha`` reliable without per-dataset tuning: the window always covers
+    and is independent of the FFT grid.
+    This is what keeps H and :math:`\alpha` reliable without per-dataset tuning: the window always covers
     the small-``q`` regime and always stops before the data start climbing toward the peak.
 
-    The FWHM is the width of the first dominant peak at half its height
+    The FWHM :math:`\Delta q` is the width of the first dominant peak at half its height
     and measures how ordered the structure is: a narrower peak means longer-ranged positional correlations. It carries units of ``q``,
-    so when comparing structures with different characteristic length scales use the dimensionless ratio ``fwhm / q_peak``.
+    so when comparing structures with different characteristic length scales,
+    use the dimensionless ratio :math:`\Delta q / q_\mathrm{peak}`.
 
     Parameters
     ----------
     array : ~numpy.ndarray
-        Spectral density or structure factor of shape ``(N, 2)``. Column 0 is ``q``, column 1 is ``X(q)`` or ``S(q)``.
+        Spectral density or structure factor of shape ``(N, 2)``.
+        Column 0 is ``q``, column 1 is :math:`\tilde{\chi}_V(q)` or :math:`\tilde{S}(q)`.
 
     hud_class : bool, default: False
         If ``True``, additionally return ``A`` and ``alpha`` from the small-``q``
@@ -120,13 +125,13 @@ def fwhm_and_H(array, hud_class=False, pad=1, roi=20, q_ind_max=None, fwhm=True,
     q_fit_frac : float, default: 0.45
         Automatic fit window, as a fraction of ``q_peak``. Used when neither ``q_fit_max`` nor ``q_ind_max`` is given.
         Values near 0.45 are the sweet spot: wider windows reach into the rise toward the peak and bias ``alpha`` upward,
-        narrower ones leave too few points and let noise drive ``S0`` negative.
+        narrower ones leave too few points and let noise drive :math:`S_0` negative.
 
     peak_prominence : float, default: 0.10
         Minimum prominence of the structural peak, as a fraction of the data range, used to locate the first dominant peak.
 
     median_window : int, default: 5
-        Kernel of the median filter applied to a working copy of ``X`` for peak location only.
+        Kernel of the median filter applied to a working copy of the data for peak location only.
         Makes the peak search immune to isolated noisy bins at high ``q``,
         which are common in angular averages where few pixels contribute. Must be odd.
 
@@ -242,36 +247,36 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
     Quantifies translational order in the system.
 
     For a point distribution, :math:`\tau` measures the mean squared deviation of the pair correlation function :math:`g_2` from the
-    ideal gas, :math:`h = g_2 - 1`. By Parseval's theorem it can be computed from the structure factor :math:`S(q)`:
+    ideal gas, :math:`h = g_2 - 1`. By Parseval's theorem it can be computed from the structure factor :math:`\tilde{S}(q)`:
 
     .. math::
 
         \tau = \frac{1}{D^{d}} \int h(\mathbf{r})^2\, \mathrm{d}^d r
         = \frac{1}{(2\pi D)^{d}} \int |\tilde{h}(\mathbf{q})|^2\, \mathrm{d}^d q
         = \frac{\Omega_d}{(2\pi D)^d} \int_{q_\mathrm{min}}^{q_\mathrm{max}} \tilde{h}(q)^2\, q^{d-1}\, \mathrm{d}q ,
-        \qquad \tilde{h}(q) = \frac{S(q) - w}{\rho}, \quad w = 1 \text{ for unweighted points}
+        \qquad \tilde{h}(q) = \frac{\tilde{S}(q) - w}{\rho}, \quad w = 1 \text{ for unweighted points}
 
     where :math:`\rho = N/V`, :math:`D = \rho^{-1/d}` is the mean inter-particle distance
     and :math:`\Omega_d` is the surface area of the unit sphere in :math:`d` dimensions (:math:`2\pi` in 2D, :math:`4\pi` in 3D).
     The last step uses the angular average. The integration runs from the first :math:`q` after skipping ``pad`` bins up to ``q_max``
     (exclusive).
 
-    For a two-phase medium, :math:`\tau` is computed from the spectral density :math:`X(q)` (in µm² in 2D, µm³ in 3D)
+    For a two-phase medium, :math:`\tau` is computed from the spectral density :math:`\tilde{\chi}_V(q)` (in µm² in 2D, µm³ in 3D)
     without subtracting a reference:
 
     .. math::
 
-        \tau = \frac{\Omega_d}{(2 \pi D)^d} \int_{q_\mathrm{min}}^{q_\mathrm{max}} \left( \frac{X(q)}{\phi (1 - \phi)} \right)^2 q^{d-1}\, \mathrm{d}q
+        \tau = \frac{\Omega_d}{(2 \pi D)^d} \int_{q_\mathrm{min}}^{q_\mathrm{max}} \left( \frac{\tilde{\chi}_V(q)}{\phi (1 - \phi)} \right)^2 q^{d-1}\, \mathrm{d}q
 
     where :math:`D` is a characteristic length and :math:`\phi` the volume fraction.
-    Since :math:`X(q)` has no baseline like :math:`S(q) = 1`, :math:`\tau` does not vanish for disordered systems
+    Since :math:`\tilde{\chi}_V(q)` has no baseline like :math:`\tilde{S}(q) = 1`, :math:`\tau` does not vanish for disordered systems
     and is only comparable for the same volume fraction, resolution, ``pad``, ``q_max`` and ``D``.
 
     Parameters
     ----------
     array : ~numpy.ndarray
         Array of shape ``(n_bins, 2)``. Angular-averaged structure factor or spectral density. Column 0 is the wave number :math:`q`,
-        column 1 is :math:`S(q)` or :math:`X(q)`. Rows containing ``NaN`` are removed first.
+        column 1 is :math:`\tilde{S}(q)` or :math:`\tilde{\chi}_V(q)`. Rows containing ``NaN`` are removed first.
         Typically obtained from :func:`angular_average() <tostada.Statistics.angular_average>`.
 
     spectrum_type : str, default: 'Sq'
@@ -298,13 +303,13 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
 
         - ``rho`` (float): number density :math:`\rho = N/V` in the units of ``q``. **Required** for ``spectrum_type='sq'``, otherwise a ``ValueError`` is raised. Ignored for ``'xq'``.
 
-        - ``weights_term`` (float, default: ``1.0``): baseline that is subtracted from :math:`S(q)`, so :math:`\tilde{h} = (S - w)/\rho` with :math:`w` = ``weights_term``. For unweighted points :math:`w = 1`. For weighted points ``PointDistribution`` passes the mean squared weight :math:`\langle |w_j|^2 \rangle`. Only used for ``'sq'``.
+        - ``weights_term`` (float, default: ``1.0``): baseline that is subtracted from :math:`\tilde{S}(q)`, so :math:`\tilde{h} = (\tilde{S} - w)/\rho` with :math:`w` = ``weights_term``. For unweighted points :math:`w = 1`. For weighted points ``PointDistribution`` passes the mean squared weight :math:`\langle |w_j|^2 \rangle`. Only used for ``'sq'``.
 
         - ``f_ref`` (float, default: ``1.0``): reference amplitude. The result is divided by ``f_ref**4``. Only used for ``'sq'``.
 
         - ``D`` (float): characteristic length in µm, e.g. from :meth:`~tostada.PhaseDistribution.PhaseDistribution.Dmean_from_q`. **Required** for ``spectrum_type='xq'``, otherwise a ``ValueError`` is raised. Ignored for ``'sq'``.
 
-        - ``phi`` (float, default: ``None``): volume fraction. :math:`X(q)` is divided by :math:`\phi (1 - \phi)`. If ``None``, :math:`X(q)` is not normalized. Only used for ``'xq'``.
+        - ``phi`` (float, default: ``None``): volume fraction. :math:`\tilde{\chi}_V(q)` is divided by :math:`\phi (1 - \phi)`. If ``None``, :math:`\tilde{\chi}_V(q)` is not normalized. Only used for ``'xq'``.
 
     Returns
     -------
@@ -357,8 +362,8 @@ def dmean_from_qpeak(array,factor=2/np.sqrt(3)):
         second column is the spectral density value.
 
     factor : float, default: ``2/np.sqrt(3)``
-        Factor by which the :math:`2\pi/q_0` (distance between the lattice planes) should be scaled to get ``dmean``.
-        If the peak is at :math:`q_0`, ``factor=1`` represents a system closer to a square lattice
+        Factor by which the :math:`2\pi/q_\mathrm{peak}` (distance between the lattice planes) should be scaled to get ``dmean``.
+        If the peak is at :math:`q_\mathrm{peak}`, ``factor=1`` represents a system closer to a square lattice
         and :math:`2/\sqrt{3}` closest to hexagonal lattice.
 
     Returns
@@ -373,14 +378,14 @@ def dmean_from_qpeak(array,factor=2/np.sqrt(3)):
 
 def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_correction=True):
     r"""
-    Spherical contact distribution :math:`H(r)` of the pore phase of a porous medium. Relevant only for PhaseDistribution.
+    Spherical contact distribution :math:`H_s(r)` of the pore phase of a porous medium. Relevant only for PhaseDistribution.
 
-    For each :math:`r \geq 0`, :math:`H(r)` is the probability that the minimum distance
+    For each :math:`r \geq 0`, :math:`H_s(r)` is the probability that the minimum distance
     from a uniformly random point of the pore phase to the solid phase is at most
     :math:`r`. It increases monotonically from 0 to 1, and its derivative
-    :math:`\mathrm{d}H/\mathrm{d}r` is the pore-size density.
+    :math:`\mathrm{d}H_s/\mathrm{d}r` is the pore-size density.
 
-    Computed from a single Euclidean distance transform: :math:`H(r)` is the empirical CDF of the pore-to-solid distance.
+    Computed from a single Euclidean distance transform: :math:`H_s(r)` is the empirical CDF of the pore-to-solid distance.
 
     Parameters
     ----------
@@ -396,7 +401,7 @@ def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_co
 
     n_r : int, optional
         Number of radii sampled between 0 and ``r_max``. If ``None``, radii are spaced by one voxel.
-        The distance transform is continuous, so :math:`H(r)` can be sampled as finely as wanted at no extra cost.
+        The distance transform is continuous, so :math:`H_s(r)` can be sampled as finely as wanted at no extra cost.
 
     edge_correction : bool, default: True
         Restrict the sample to pore voxels at least ``r_max`` from the image border (minus sampling).
@@ -404,7 +409,7 @@ def SphericalContactDistribution(image, resolution, r_max=None, n_r=None,edge_co
     Returns
     -------
     scd : ~numpy.ndarray
-        Array of shape ``(N, 2)``. First column is the radius :math:`r`, second is :math:`H(r)`.
+        Array of shape ``(N, 2)``. First column is the radius :math:`r`, second is :math:`H_s(r)`.
     """
     image = np.asarray(image)
     pore = (image == 0)
@@ -484,7 +489,7 @@ def euler_density(mask, resolution=1.0, periodic=False):
     r"""
     Euler characteristic per unit area from local 2x2 configurations (Gray's corner count). 2D only. Used in ``Morphology.minkowski``.
 
-    Unlike :math:`\chi` itself this is a property of the MATERIAL, not of the window:
+    Unlike :math:`\chi_E` itself this is a property of the MATERIAL, not of the window:
     a stripe severed by the image border creates no corner, so there is no truncation bias.
 
     Parameters
@@ -566,7 +571,7 @@ def interface_measure(img, level, resolution=1.0, periodic=False):
     Returns its length in 2D (marching squares) or its area in 3D (marching cubes). In 2D, the integrated curvature is returned as well.
 
     In 2D marching squares interpolates the interface linearly between pixel centers.
-    The length is the sum of the segments :math:`L = \sum_k \Delta s_k`.
+    The length is the sum of the segments :math:`P = \sum_k \Delta s_k`.
     The curvature of the interface is defined as :math:`\kappa = \frac{d\theta}{ds}`, where :math:`\theta` is the tangent angle
     and :math:`s` is the arc length.
 
@@ -586,14 +591,14 @@ def interface_measure(img, level, resolution=1.0, periodic=False):
 
     Returns
     -------
-    L : float
+    P : float
         Interface length (2D) or area (3D) in units of ``resolution`` (2D) or ``resolution**2`` (3D).
         In 2D, the image border does not count as interface.
 
     Ik : float
         Integral of :math:`\kappa` over all interface lines,
         :math:`\oint \kappa \, ds = \oint \mathrm{d}\theta \approx \sum_k \Delta \theta_k`.
-        By the Gauss-Bonnet theorem this equals :math:`2\pi\chi`, where :math:`\chi` is the Euler characteristic of the phase
+        By the Gauss-Bonnet theorem this equals :math:`2\pi\chi_E`, where :math:`\chi_E` is the Euler characteristic of the phase
         ``img > level``. It is thus independent of :func:`~tostada.Statistics.euler_characteristic`, which counts pixels.
         Convex boundaries count positive. If ``periodic=False``, the contours are closed along the image border. ``NaN`` in 3D.
     """
@@ -691,8 +696,8 @@ def rho_analytic(h, param, option='gaussian'):
     return rho_functions[option](param,h)
 
 def Sq_analytic(q, dmean, param, option='ginibre'):
-    """
-    Analytic functions for structure factor. Can be used to generate a point distribution with prescribed S(q) using
+    r"""
+    Analytic functions for structure factor. Can be used to generate a point distribution with prescribed :math:`\tilde{S}(q)` using
     :class:`~tostada.Optimization.Optimization`.
 
     Parameters
@@ -1058,7 +1063,7 @@ class Morphology:
 
     smax : int, default: 6
         Maximum order until which the structure metrics are to be evaluated. For example,
-        ``smax=6`` captures the Minkowski structure metrics :math:`q_0, q_1, ..., q_6`. Will be stored as ``self.smax``.
+        ``smax=6`` captures the Minkowski structure metrics :math:`\psi_0, \psi_1, ..., \psi_6`. Will be stored as ``self.smax``.
 
     morphology_type : str, default: 'discrete'
         Type of morphology present in the distribution. Object/pore-like or bicontinuous percolating like. Options are:
@@ -1196,7 +1201,7 @@ class Morphology:
 
         .. math::
 
-            \psi_s = \frac{1}{L} \sum_k l_k \, e^{i s \theta_k}, \qquad L = \sum_k l_k,
+            \psi_s = \frac{1}{P} \sum_k l_k \, e^{i s \theta_k}, \qquad P = \sum_k l_k,
 
         where :math:`l_k` is the length of edge :math:`k` and :math:`\theta_k` the angle of its normal.
 
@@ -1212,7 +1217,7 @@ class Morphology:
         Returns
         -------
         psi : ~numpy.ndarray
-            Array of shape ``(N, smax+1)``. Column 0 holds the perimeter :math:`L`, column :math:`s \geq 1` the metric :math:`\psi_s`
+            Array of shape ``(N, smax+1)``. Column 0 holds the perimeter :math:`P`, column :math:`s \geq 1` the metric :math:`\psi_s`
             (complex if ``complex=True``).
 
         thetas : ~numpy.ndarray

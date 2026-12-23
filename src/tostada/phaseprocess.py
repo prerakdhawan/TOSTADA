@@ -325,7 +325,7 @@ class Phaseprocess:
         Generate a two-phase Poisson medium in 2D/3D for the given ``self.volumefraction`` :math:`\phi`.
         Each pixel/voxel is independently assigned to phase ``1`` with probability :math:`\phi` and to phase ``0`` otherwise.
         Since the pixels are uncorrelated, the medium is non-hyperuniform: the spectral density approaches a constant,
-        :math:`\tilde{\chi}_V(k) \to \phi (1 - \phi) \Delta x^d > 0` for :math:`k \to 0`, where :math:`\Delta x` is ``self.resolution``
+        :math:`\tilde{\chi}_V(q) \to \phi (1 - \phi) \Delta x^d > 0` for :math:`q \to 0`, where :math:`\Delta x` is ``self.resolution``
         and :math:`d` is the dimension.
 
         Returns

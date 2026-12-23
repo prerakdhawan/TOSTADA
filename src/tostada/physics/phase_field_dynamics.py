@@ -285,7 +285,7 @@ class PhaseField:
 
         .. math::
 
-            \mu = \mathcal{F}^{-1} \left[ \left( (q_1^2 - k^2)^2 ((q_2^2 - k^2)^2 + r) + \epsilon \right) \hat{\psi} \right] + \psi^3
+            \mu = \mathcal{F}^{-1} \left[ \left( (q_1^2 - q^2)^2 ((q_2^2 - q^2)^2 + r) + \epsilon \right) \hat{\psi} \right] + \psi^3
 
         Parameters
         ----------
@@ -330,8 +330,8 @@ class PhaseField:
 
         .. math::
 
-            1 - \hat{C}(q) = \prod_j \left[ (k_j^2 - k^2)^2 + R_j \right] + \epsilon,
-            \qquad k = \frac{q}{q_0}, \quad k_j = \frac{q_j}{q_0}, \quad R_0 = 0
+            1 - \hat{C}(q) = \prod_j \left[ (q_j'^2 - q'^2)^2 + R_j \right] + \epsilon,
+            \qquad q' = \frac{q}{q_0}, \quad q_j' = \frac{q_j}{q_0}, \quad R_0 = 0
 
         For :math:`R = 0`, :math:`1 - \hat{C}` has degenerate minima at every :math:`q_j`. :math:`\epsilon < 0` is the quench depth.
         :math:`R > 0` penalizes the higher modes relative to the first, which influences whether squares or triangles form.
@@ -368,19 +368,19 @@ class PhaseField:
     @staticmethod
     def correlation(Cfunc, **params):
         r"""
-        Wrap a direct correlation function :math:`C(k)` for the ``kernel=`` argument of :meth:`solve`.
+        Wrap a direct correlation function :math:`C(q)` for the ``kernel=`` argument of :meth:`solve`.
 
         The free energy carries :math:`-\frac{1}{2} \psi (C * \psi)`, so :math:`C` enters :math:`\mu` with a minus sign:
 
         .. math::
 
-            L(k) = 1 - C(k)
+            L(q) = 1 - C(q)
 
-        This holds for ``model='xpfc'``, for other models :math:`-C(k)` is added to their linear part.
+        This holds for ``model='xpfc'``, for other models :math:`-C(q)` is added to their linear part.
         The kernel is only used with ``scheme='semi_implicit'``.
 
         This wrapper applies a negative sign due to the convention of chemical potential,
-        so a kernel is always passed as the physical :math:`C(k)`.
+        so a kernel is always passed as the physical :math:`C(q)`.
 
         Parameters
         ----------
@@ -433,10 +433,10 @@ class PhaseField:
 
         .. math::
 
-            \hat{\psi}^{t+1} = \frac{\hat{\psi}^t - \Delta t D k^2 \mathcal{F}[\mathcal{N}(\psi^t)] + \mathrm{noise}}{1 + \Delta t D k^2 \hat{L}(k)}
+            \hat{\psi}^{t+1} = \frac{\hat{\psi}^t - \Delta t D q^2 \mathcal{F}[\mathcal{N}(\psi^t)] + \mathrm{noise}}{1 + \Delta t D q^2 \hat{L}(q)}
 
         where :math:`\hat{L}` is the linear and :math:`\mathcal{N}` the nonlinear part of :math:`\mu`.
-        For ``'swift_hohenberg'``, which is not conserved, :math:`k^2` is replaced by :math:`1`.
+        For ``'swift_hohenberg'``, which is not conserved, :math:`q^2` is replaced by :math:`1`.
 
         Parameters
         ----------

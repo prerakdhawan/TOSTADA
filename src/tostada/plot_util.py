@@ -164,11 +164,11 @@ class Visualize:
             raise ValueError("Unsupported class type. Please provide an instance of PointDistribution or PhaseDistribution.")
     
     def plot_reciprocal_space(self,ax=None,kmax=60,vmax=None,cmap='cividis',share_scale=True,**kwargs):
-        """
+        r"""
         Plots reciprocal space data of the distribution and its angular-average.
-        If :class:`~tostada.PointDistribution.PointDistribution`, plots the structure factor :math:`S(q)`.
-        If :class:`~tostada.PhaseDistribution.PhaseDistribution`, plots the spectral density :math:`X(q)`.
-        If 3D, plots the central 2D slice of :math:`X(q)` or :math:`S(q)`.
+        If :class:`~tostada.PointDistribution.PointDistribution`, plots the structure factor :math:`\tilde{S}(q)`.
+        If :class:`~tostada.PhaseDistribution.PhaseDistribution`, plots the spectral density :math:`\tilde{\chi}_V(q)`.
+        If 3D, plots the central 2D slice of :math:`\tilde{\chi}_V(q)` or :math:`\tilde{S}(q)`.
 
         Parameters
         ----------
@@ -178,7 +178,7 @@ class Visualize:
 
         kmax : float, default: 60
             Maximum wave number shown in both plots.
-            For a :class:`~tostada.PointDistribution.PointDistribution`, :math:`S(q)` is also computed up to this value,
+            For a :class:`~tostada.PointDistribution.PointDistribution`, :math:`\tilde{S}(q)` is also computed up to this value,
             unless it has already been computed.
 
         vmax : float, default: None
@@ -232,12 +232,12 @@ class Visualize:
         r"""
         Plots real space two-point statistics of the dataset: a 2D map and its angular average.
 
-        If :class:`~tostada.PointDistribution.PointDistribution`, plots the pair correlation function :math:`g_2(\mathbf{r})`,
-        normalized such that an uncorrelated point set gives :math:`g_2 = 1`,
+        If :class:`~tostada.PointDistribution.PointDistribution`, plots the pair correlation function :math:`G_2(\mathbf{r})`,
+        normalized such that an uncorrelated point set gives :math:`G_2 = 1`,
         see :meth:`~tostada.PointDistribution.PointDistribution.Pair_correlation`. Only 2D point distributions are supported.
 
         If :class:`~tostada.PhaseDistribution.PhaseDistribution`, plots the autocovariance
-        :math:`\chi(\mathbf{r}) = S_2(\mathbf{r}) - \phi^2`, computed via FFT assuming periodic boundaries,
+        :math:`\chi_V(\mathbf{r}) = S_2(\mathbf{r}) - \phi^2`, computed via FFT assuming periodic boundaries,
         see :meth:`~tostada.PhaseDistribution.PhaseDistribution.Autocovariance`. If 3D, plots the central 2D slice.
 
         Parameters
@@ -256,7 +256,7 @@ class Visualize:
 
         vmax : float, default: 2
             Maximum value of the color scale of the 2D map.
-            The default suits :math:`g_2`; for a :class:`~tostada.PhaseDistribution.PhaseDistribution` pass ``vmax=None``.
+            The default suits :math:`G_2`; for a :class:`~tostada.PhaseDistribution.PhaseDistribution` pass ``vmax=None``.
 
         cmap : str or matplotlib.colors.Colormap, default: 'cividis'
             Colormap for the 2D map.
@@ -730,7 +730,7 @@ class Visualize:
         return ax
     
     def plot_detected_polygons(self,smax=6,ax=None,skipind=2,**kwargs):
-        """
+        r"""
         Plots the detected polygons from :class:`~tostada.Statistics.Morphology`.
         If not created already, it creates the Morphology object either trivially
         (if a :class:`~tostada.PhaseDistribution.PhaseDistribution`),
@@ -741,7 +741,7 @@ class Visualize:
         ----------
         smax : int, default: 6
             Maximum order until which the structure metrics are to be evaluated. For example,
-            ``smax=6`` captures the Minkowski structure metrics :math:`q_0, q_1, ..., q_6`.
+            ``smax=6`` captures the Minkowski structure metrics :math:`\psi_0, \psi_1, ..., \psi_6`.
             Only used if the Morphology object is not created yet.
 
         ax : matplotlib.axes.Axes, optional
@@ -799,7 +799,7 @@ class Visualize:
 
         smax : int, default: 6
             Maximum order until which the structure metrics are to be evaluated. For example,
-            ``smax=6`` captures the Minkowski structure metrics :math:`q_0, q_1, ..., q_6`.
+            ``smax=6`` captures the Minkowski structure metrics :math:`\psi_0, \psi_1, ..., \psi_6`.
             Only used if the Morphology object is not created yet.
 
         orientations : bool, default: False

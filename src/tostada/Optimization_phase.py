@@ -291,7 +291,7 @@ class Optimization_phase:
         r"""
         Optimize the phase distribution image towards a target spectral density.
 
-        The image :math:`\rho` is optimized so that its spectral density :math:`\tilde{\chi}(\mathbf{q})`
+        The image :math:`\rho` is optimized so that its spectral density :math:`\tilde{\chi}_V(\mathbf{q})`
         matches ``self.Target`` :math:`T(\mathbf{q})` in the exclusion zone :math:`|\mathbf{q}| \leq q_f` (or as defined by ``weights``).
 
         The objective function :math:`\phi` is defined as
@@ -300,7 +300,7 @@ class Optimization_phase:
 
             \phi = {} & \frac{1}{\left[ v (1 - v) \right]^2}
             \underbrace{\frac{\sum_{\mathbf{q}} w(\mathbf{q})
-            \left[ \tilde{\chi}(\mathbf{q}) - T(\mathbf{q}) \right]^2}
+            \left[ \tilde{\chi}_V(\mathbf{q}) - T(\mathbf{q}) \right]^2}
             {\sum_{\mathbf{q}} w(\mathbf{q})}}_{\text{spectral term}} \\
             & + \underbrace{\lambda_v \left( \langle \rho \rangle - v \right)^2}_{\text{volume fraction term}}
             + \underbrace{\gamma_k \langle 4 \rho (1 - \rho) \rangle}_{\text{grayscale penalty}}
@@ -365,7 +365,7 @@ class Optimization_phase:
 
             - ``self.result``: the result of the last L-BFGS-B run.
 
-            - ``self.history``: list with one dictionary per stage, with the keys ``stage``, ``beta``, ``gamma``, ``current_obj`` (spectral term), ``maxiter`` (number of iterations done), ``restarts``, ``M_nd`` (grayness in percent), ``vf``, ``vf_drift`` (deviation from ``target_volume``), ``max_chi_zone`` (maximum of :math:`\tilde{\chi}` in the exclusion zone) and ``chi_ratio`` (``max_chi_zone`` divided by the mean of :math:`\tilde{\chi}`).
+            - ``self.history``: list with one dictionary per stage, with the keys ``stage``, ``beta``, ``gamma``, ``current_obj`` (spectral term), ``maxiter`` (number of iterations done), ``restarts``, ``M_nd`` (grayness in percent), ``vf``, ``vf_drift`` (deviation from ``target_volume``), ``max_chi_zone`` (maximum of :math:`\tilde{\chi}_V` in the exclusion zone) and ``chi_ratio`` (``max_chi_zone`` divided by the mean of :math:`\tilde{\chi}_V`).
         """
         if set(advanced) - set(self._DEFAULTS):
             raise TypeError(f"unknown option(s): {sorted(set(advanced)-set(self._DEFAULTS))}") 

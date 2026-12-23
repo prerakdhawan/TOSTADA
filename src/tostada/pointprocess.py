@@ -115,8 +115,8 @@ class Pointprocess:
         is chosen such that the mean number density of the points is close to :math:`n` = ``self.particle_density``.
         The number of points itself varies between realizations.
 
-        Such distributions are anti-hyperuniform: the number variance grows like :math:`\sigma_N^2(r) \sim r^{3}` with the window radius
-        :math:`r`, i.e. :math:`S(k)` diverges as :math:`k \to 0`. The boundaries are not periodic.
+        Such distributions are anti-hyperuniform: the number variance grows like :math:`\sigma_N^2(R) \sim R^{3}` with the window radius
+        :math:`R`, i.e. :math:`\tilde{S}(q)` diverges as :math:`q \to 0`. The boundaries are not periodic.
 
         Parameters
         ----------
@@ -330,19 +330,19 @@ class Pointprocess:
 
         .. math::
 
-            S(k) = 1 - e^{-a_x k/\pi},
+            \tilde{S}(q) = 1 - e^{-a_x q/\pi},
 
         where :math:`a_x` = ``self.ax``.
-        Since :math:`S(k) \approx a_x k/\pi` for :math:`k \to 0`, the distribution is class II hyperuniform (:math:`\alpha = 1`):
+        Since :math:`\tilde{S}(q) \approx a_x q/\pi` for :math:`q \to 0`, the distribution is class II hyperuniform (:math:`\alpha = 1`):
         the number variance grows like :math:`R^{d-1} \ln(R)` `[1] <#ref-1>`__.
         Starting from a random sequential adsorption process, obtained via :meth:`RandomSequentialAdsorption`,
         the positions are optimized with :meth:`reciprocal_space_optimization`,
-        until :math:`S(k)` matches the target for :math:`|k| \lt q_f`. Only implemented for 2D distributions.
+        until :math:`\tilde{S}(q)` matches the target for :math:`|q| \lt q_f`. Only implemented for 2D distributions.
 
         Parameters
         ----------
         q_f : float, optional
-            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`\tilde{S}(q)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
             Initial configuration for the optimization.
@@ -397,7 +397,7 @@ class Pointprocess:
 
         .. math::
 
-            S(k) = 1 - \exp\left(-\frac{(a_x k)^2}{4\pi}\right)
+            \tilde{S}(q) = 1 - \exp\left(-\frac{(a_x q)^2}{4\pi}\right)
 
         Uses :meth:`reciprocal_space_optimization` to optimize the point distribution,
         such that its structure factor matches the one above.
@@ -406,7 +406,7 @@ class Pointprocess:
         Parameters
         ----------
         q_f : float, optional
-            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`\tilde{S}(q)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
             Initial configuration for the optimization.
@@ -459,15 +459,15 @@ class Pointprocess:
 
         .. math::
 
-            S(k) = 1 + \frac{1}{a_x k}.
+            \tilde{S}(q) = 1 + \frac{1}{a_x q}.
 
-        Since :math:`S(k)` diverges as :math:`k \to 0`, the distribution is anti-hyperuniform (:math:`\alpha = -1`).
+        Since :math:`\tilde{S}(q)` diverges as :math:`q \to 0`, the distribution is anti-hyperuniform (:math:`\alpha = -1`).
         Uses :meth:`reciprocal_space_optimization` to match the structure factor above. Only implemented for 2D distributions.
 
         Parameters
         ----------
         q_f : float, optional
-            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`\tilde{S}(q)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
             Initial configuration for the optimization.
@@ -520,23 +520,23 @@ class Pointprocess:
 
         .. math::
 
-            S(k) = 1 - v(k) \, e^{-(a_x k)^2/2},
+            \tilde{S}(q) = 1 - v(q) \, e^{-(a_x q)^2/2},
 
         with
 
         .. math::
 
-            v(k) = \lambda \sqrt{2\pi} \left[ 4 (a_x k)^4 - 12 (a_x k)^2 + 3 \right],
+            v(q) = \lambda \sqrt{2\pi} \left[ 4 (a_x q)^4 - 12 (a_x q)^2 + 3 \right],
 
-        where :math:`\lambda` = ``lam``. Since :math:`S(k) \ge 0` is required for all :math:`k`,
+        where :math:`\lambda` = ``lam``. Since :math:`\tilde{S}(q) \ge 0` is required for all :math:`q`,
         valid values are approximately :math:`-0.129 \le \lambda \le 0.107`.
-        In this range :math:`S(0) > 0`, i.e. the distribution is non-hyperuniform (:math:`\alpha = 0`).
+        In this range :math:`\tilde{S}(0) > 0`, i.e. the distribution is non-hyperuniform (:math:`\alpha = 0`).
         Only implemented for 2D distributions.
 
         Parameters
         ----------
         q_f : float, optional
-            Largest wave number up to which :math:`S(k)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
+            Largest wave number up to which :math:`\tilde{S}(q)` is optimized. If not provided, it will be set to :math:`2\pi / a_x`.
 
         init_state : ~tostada.PointDistribution.PointDistribution, optional
             Initial configuration for the optimization.
@@ -545,7 +545,7 @@ class Pointprocess:
         **kwargs : dict, optional
             Further options passed to :meth:`reciprocal_space_optimization`:
 
-            - ``lam`` (float, default: ``1/15``): Amplitude :math:`\lambda` of the Hermite-Gaussian term in :math:`S(k)`.
+            - ``lam`` (float, default: ``1/15``): Amplitude :math:`\lambda` of the Hermite-Gaussian term in :math:`\tilde{S}(q)`.
 
             - ``qmax`` (float, default: :math:`6\pi/D_0`): Largest wave number of the tabulated target, where :math:`D_0` is ``diameter`` (``ax/2`` if ``diameter`` is ``0``).
 
@@ -588,28 +588,28 @@ class Pointprocess:
     def reciprocal_space_optimization(self, target, Qmax, q_f=None, init_state=None, **kwargs):
         r"""
         Create a point distribution with periodic boundaries for a prescribed structure factor.
-        Shifts positions until :math:`S(k)` matches the target structure factor in the region :math:`\pi / L_x \lt |k| \lt q_f`.
+        Shifts positions until :math:`\tilde{S}(q)` matches the target structure factor in the region :math:`\pi / L_x \lt |q| \lt q_f`.
         Currently only implemented in 2D.
 
         Uses :class:`~tostada.Optimization.Optimization` (L-BFGS-B) to minimize
 
         .. math::
 
-            \Phi = \frac{\sum_{\mathbf{k}} W(k) \left[ S(\mathbf{k}) - T(\mathbf{k}) \right]^2}{\sum_{\mathbf{k}} W(k)} + \Phi_\mathrm{overlap},
-            \qquad \pi / L_x < |\mathbf{k}| < q_f,
+            \Phi = \frac{\sum_{\mathbf{q}} W(q) \left[ \tilde{S}(\mathbf{q}) - T(\mathbf{q}) \right]^2}{\sum_{\mathbf{q}} W(q)} + \Phi_\mathrm{overlap},
+            \qquad \pi / L_x < |\mathbf{q}| < q_f,
 
         where :math:`\Phi_\mathrm{overlap}` is a short-range repulsion which penalizes overlapping particles.
 
         Parameters
         ----------
         target : ~numpy.ndarray
-            Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, S(q)`,
-            where :math:`q` has to reach the corners of the k-grid (slightly beyond :math:`\sqrt{2} \cdot Q_\mathrm{max}`),
-            or a 2D target of shape ``(3, n_ky, 2*n_kx - 1)`` containing :math:`q_x, q_y, S`,
+            Either an angular-averaged target of shape ``(n, 2)`` with columns :math:`q, \tilde{S}(q)`,
+            where :math:`q` has to reach the corners of the q-grid (slightly beyond :math:`\sqrt{2} \cdot Q_\mathrm{max}`),
+            or a 2D target of shape ``(3, n_ky, 2*n_kx - 1)`` containing :math:`q_x, q_y, \tilde{S}`,
             given on the grid of :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom` up to ``Qmax``.
 
         Qmax : float
-            Extent of the reciprocal-space grid on which :math:`S(\mathbf{k})` is computed.
+            Extent of the reciprocal-space grid on which :math:`\tilde{S}(\mathbf{q})` is computed.
             Note: Since pair correlations are evaluated using the structure factor, the larger this value,
             the better the resolution of the pair correlation function (``dr = pi/Qmax``).
 
@@ -627,11 +627,11 @@ class Pointprocess:
 
             - ``tol`` (float, default: ``1e-8``): Tolerance for the optimizer.
 
-            - ``s_trend`` (str, default: ``'soft'``): Weights :math:`W(k)`. ``'soft'`` (default) emphasizes small :math:`k` with :math:`e^{-(d_\mathrm{mean} k/2)^2}`, ``'hard'`` weights all :math:`k` equally.
+            - ``s_trend`` (str, default: ``'soft'``): Weights :math:`W(q)`. ``'soft'`` (default) emphasizes small :math:`q` with :math:`e^{-(d_\mathrm{mean} q/2)^2}`, ``'hard'`` weights all :math:`q` equally.
 
             - ``g_trend`` (str, default: ``'exp'``): Radial shape of the repulsion, ``'exp'`` (default), ``'linear'`` or ``'linear2'``.
 
-            - ``masked_pos`` (:class:`~numpy.ndarray`, default: ``None``): Positions of shape ``(M, 2)`` which are kept fixed - they need to be considered for the objective function (and gradients). They contribute to :math:`S(\mathbf{k})` but are not part of the returned distribution.
+            - ``masked_pos`` (:class:`~numpy.ndarray`, default: ``None``): Positions of shape ``(M, 2)`` which are kept fixed - they need to be considered for the objective function (and gradients). They contribute to :math:`\tilde{S}(\mathbf{q})` but are not part of the returned distribution.
 
         Returns
         -------
@@ -817,7 +817,7 @@ class Pointprocess:
         NVT Metropolis Monte Carlo in 2D/3D.
 
         Unlike the :meth:`reciprocal-space methods <reciprocal_space_optimization>` above,
-        which impose a target :math:`S(q)` at zero temperature, this is a forward model:
+        which impose a target :math:`\tilde{S}(q)` at zero temperature, this is a forward model:
         the interaction is prescribed and the structure is whatever that interaction produces at a finite temperature ``kT``.
 
         Parameters
@@ -886,7 +886,7 @@ class Pointprocess:
 
             - ``delta_z`` (float, default: ``None``): Separate trial displacement along z, for confined 3D systems.
 
-            - ``stride`` (int, default: ``0``): Store a configuration every ``stride`` production sweeps in ``self.mc.samples``, for ensemble averages of :math:`S(q)` or :math:`g_2(r)`.
+            - ``stride`` (int, default: ``0``): Store a configuration every ``stride`` production sweeps in ``self.mc.samples``, for ensemble averages of :math:`\tilde{S}(q)` or :math:`g_2(r)`.
 
             - ``report_every`` (int, default: ``500``): Print energy and acceptance every this many sweeps. ``0`` silences it.
 

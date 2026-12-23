@@ -20,15 +20,15 @@ def generate_grf(max_dist, dx, correlation_length, param,is_3D=False, options=['
 
     .. math::
 
-        \hat{\rho}(\mathbf{k}) = \langle |\hat{X}(\mathbf{k})|^2 \rangle
-        = |\hat{g}(\mathbf{k})|^2 \cdot \langle |\hat{\omega}(\mathbf{k})|^2 \rangle
-        = |\hat{g}(\mathbf{k})|^2.
+        \hat{\rho}(\mathbf{q}) = \langle |\hat{X}(\mathbf{q})|^2 \rangle
+        = |\hat{g}(\mathbf{q})|^2 \cdot \langle |\hat{\omega}(\mathbf{q})|^2 \rangle
+        = |\hat{g}(\mathbf{q})|^2.
 
     Therefore, :math:`X(\mathbf{r})` can be obtained with
 
     .. math::
 
-        X(\mathbf{r}) = \mathcal{F}^{-1} \left[ \sqrt{\hat{\rho}(\mathbf{k})} \cdot \hat{\omega}(\mathbf{k}) \right].
+        X(\mathbf{r}) = \mathcal{F}^{-1} \left[ \sqrt{\hat{\rho}(\mathbf{q})} \cdot \hat{\omega}(\mathbf{q}) \right].
 
     The returned field is normalized to zero mean and unit variance:
 

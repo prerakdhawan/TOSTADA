@@ -31,26 +31,27 @@ class Optimization:
     where :math:`\varphi_S` is the structure factor matching term,
     :math:`\varphi_g` is the pair-correlation term and :math:`g_{\text{weight}}` is its weight
     (keyword argument ``g_weight`` of :meth:`objective_and_grad`, default ``1``).
-    :math:`\varphi_S` is the weighted mean-square error between the computed structure factor :math:`S(\mathbf{k})`
-    and the target :math:`T(\mathbf{k})` in the ROI:
+    :math:`\varphi_S` is the weighted mean-square error between the computed structure factor :math:`\tilde{S}(\mathbf{q})`
+    and the target :math:`T(\mathbf{q})` in the ROI:
 
     .. math::
 
-        \varphi_S = \frac{\sum_{\mathbf{k}} W_{\mathbf{k}} \left( S(\mathbf{k}) - T(\mathbf{k}) \right)^2}{\sum_{\mathbf{k}} W_{\mathbf{k}}}
+        \varphi_S = \frac{\sum_{\mathbf{q}} W_{\mathbf{q}} \left( \tilde{S}(\mathbf{q}) - T(\mathbf{q}) \right)^2}{\sum_{\mathbf{q}} W_{\mathbf{q}}}
 
     The gradient of :math:`\varphi_S` with respect to the positions :math:`\mathbf{r}_i` is given by
 
     .. math::
 
         \frac{\partial \varphi_S}{\partial \mathbf{r}_i}
-        = -\frac{2}{N} \sum_{\mathbf{k}} \mathbf{k}\, f_{\mathbf{k}}
-        \left( A_{\mathbf{k}} \sin(\mathbf{k}\cdot\mathbf{r}_i) - B_{\mathbf{k}} \cos(\mathbf{k}\cdot\mathbf{r}_i) \right),
+        = -\frac{2}{N} \sum_{\mathbf{q}} \mathbf{q}\, f_{\mathbf{q}}
+        \left( A_{\mathbf{q}} \sin(\mathbf{q}\cdot\mathbf{r}_i) - B_{\mathbf{q}} \cos(\mathbf{q}\cdot\mathbf{r}_i) \right),
         \qquad
-        f_{\mathbf{k}} = \frac{2 W_{\mathbf{k}} \left( S_{\mathbf{k}} - T_{\mathbf{k}} \right)}{\sum_{\mathbf{k}'} W_{\mathbf{k}'}}
+        f_{\mathbf{q}} = \frac{2 W_{\mathbf{q}} \left( \tilde{S}_{\mathbf{q}} - T_{\mathbf{q}} \right)}
+        {\sum_{\mathbf{q}'} W_{\mathbf{q}'}}
 
-    with :math:`A_{\mathbf{k}} = \sum_{j} \cos(\mathbf{k}\cdot\mathbf{r}_j)`,
-    :math:`B_{\mathbf{k}} = \sum_{j} \sin(\mathbf{k}\cdot\mathbf{r}_j)` (sums over all :math:`N` particles)
-    and :math:`S_{\mathbf{k}} = S(\mathbf{k}) = (A_{\mathbf{k}}^2 + B_{\mathbf{k}}^2)/N`.
+    with :math:`A_{\mathbf{q}} = \sum_{j} \cos(\mathbf{q}\cdot\mathbf{r}_j)`,
+    :math:`B_{\mathbf{q}} = \sum_{j} \sin(\mathbf{q}\cdot\mathbf{r}_j)` (sums over all :math:`N` particles)
+    and :math:`\tilde{S}_{\mathbf{q}} = \tilde{S}(\mathbf{q}) = (A_{\mathbf{q}}^2 + B_{\mathbf{q}}^2)/N`.
 
     The pair-correlation term :math:`\varphi_g` and its gradient are given by
 
@@ -78,15 +79,16 @@ class Optimization:
         whose positions are optimized to match the target structure factor.
 
     Qmax : float, default: 100
-        Maximum :math:`q` of the k-grid on which :math:`S(q)` is computed (once, in :meth:`build_roi`).
+        Maximum :math:`q` of the q-grid on which :math:`\tilde{S}(q)` is computed (once, in :meth:`build_roi`).
         It also limits the wave vectors from which the pair weight :math:`V(r)` is built (band limit):
         the higher ``Qmax``, the better :math:`V(r)` resembles :math:`w(r)`, but the slower :meth:`build_roi`.
         Note that ``Qmax`` must be larger than the maximum :math:`q` in the target :math:`T(q)`, i.e., :math:`q_f`.
 
     Target : ~numpy.ndarray, optional
         Target structure factor of the shape ``(3, n_ky, 2*n_kx - 1)`` to be matched.
-        It is on the same grid as :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`, i.e. ``[kx, ky, S(kx,ky)]``.
-        If ``Target`` = ``None``: :math:`S(q_i < |q| < q_f) = 0` (Stealthy HuD).
+        It is on the same grid as :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`,
+        i.e. :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]`.
+        If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
         A 1D target can be interpolated to this grid with :meth:`interpolate_Target1D`.
 
     Attributes
@@ -134,7 +136,7 @@ class Optimization:
         ----------
         q_f : float
             Maximum :math:`q` value in the ROI :math:`q_i < |q| < q_f`.
-            If ``Target`` = ``None``: :math:`S(q_i < |q| < q_f) = 0` (Stealthy HuD).
+            If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
 
         maxiter : int, default: 1000
             Maximum number of iterations of the L-BFGS-B optimizer.
@@ -165,7 +167,7 @@ class Optimization:
 
             - ``q_f2`` (float, default: ``None``): ``q_f`` along the y direction.
 
-            - ``chunk_size`` (int, default: ``0``): Number of k-points to be evaluated in each chunk. Passed to :meth:`objective_and_grad`. ``0`` means no chunking.
+            - ``chunk_size`` (int, default: ``0``): Number of q-points to be evaluated in each chunk. Passed to :meth:`objective_and_grad`. ``0`` means no chunking.
 
             - ``g_trend`` (str, default: ``'linear'``): Shape of the pair-correlation weights :math:`w(r)`, see :meth:`weights_gterm` for valid inputs.
 
@@ -343,8 +345,8 @@ class Optimization:
 
         Sq : list or jax.Array, optional
             Wave vectors, where ``Sq[0]`` contains :math:`q_x` and ``Sq[1]`` contains :math:`q_y`.
-            Either the full grid of shape ``(3, n_ky, 2*n_kx - 1)`` (the third entry is :math:`S`) or the list ``[KX_roi, KY_roi]``
-            with two arrays of shape ``(M,)`` (currently used by :meth:`optimize`).
+            Either the full grid of shape ``(3, n_ky, 2*n_kx - 1)`` (the third entry is :math:`\tilde{S}`),
+            or the list ``[KX_roi, KY_roi]`` with two arrays of shape ``(M,)`` (currently used by :meth:`optimize`).
             Required for ``trend='soft'``, not used for ``trend='hard'``.
 
         dmean : float, optional
@@ -353,7 +355,7 @@ class Optimization:
         trend : str, default: 'hard'
             Form of the weights. Possible inputs are:
 
-            - ``'hard'``: :math:`W_{\mathbf{q}} = 1` where :math:`S(\mathbf{q}) > 0` (inside the region of interest) and 0 elsewhere.
+            - ``'hard'``: :math:`W_{\mathbf{q}} = 1` where :math:`\tilde{S}(\mathbf{q}) > 0` (inside the region of interest) and 0 elsewhere.
             - ``'soft'``: :math:`W_{\mathbf{q}} = e^{-(d_\mathrm{mean} |\mathbf{q}| / 2)^2}`, which decreases smoothly with :math:`|\mathbf{q}|`. This does not restrict the weights to the region of interest.
 
         Returns
@@ -489,29 +491,29 @@ class Optimization:
     
     def build_roi(self, q_f, q_f2=None, mode='radial', s_trend='hard', **kwargs):
         r"""
-        Precompute the flat list of k-vectors inside the ROI.
+        Precompute the flat list of q-vectors inside the ROI.
         Since the ``BoxSize`` and ``q_f`` remain unchanged during the optimization,
-        the :math:`k_x, k_y` grid is saved and reused throughout the optimization. If ``D0 > 0``,
+        the :math:`q_x, q_y` grid is saved and reused throughout the optimization. If ``D0 > 0``,
         it also builds the table of the real-space pair weights :math:`V(r)` for the overlap term with :meth:`build_vtable`.
 
-        The following attributes are set. All arrays have shape ``(M,)``, where ``M`` is the number of k-vectors inside the ROI:
+        The following attributes are set. All arrays have shape ``(M,)``, where ``M`` is the number of q-vectors inside the ROI:
 
-        - ``self.kroi``: Indices of the ROI k-vectors in the flattened :math:`S(q)` grid. Can be used to map the ROI k-vectors back to the original :math:`S(q)` grid.
-        - ``self.KX_roi``, ``self.KY_roi``: The corresponding values of :math:`k_x` and :math:`k_y`.
-        - ``self.T_roi``: Target values :math:`T(\mathbf{k})` at these k-vectors. If ``Target`` is ``None``, all zeros.
-        - ``self.W_roi``: Weights :math:`W_{\mathbf{k}}` of the structure-factor term (all ones for ``s_trend='hard'``).
-        - ``self.sumW_roi``: Sum of the weights (scalar), :math:`\sum_{\mathbf{k}} W_{\mathbf{k}}`.
+        - ``self.kroi``: Indices of the ROI q-vectors in the flattened :math:`\tilde{S}(q)` grid. Can be used to map the ROI q-vectors back to the original :math:`\tilde{S}(q)` grid.
+        - ``self.KX_roi``, ``self.KY_roi``: The corresponding values of :math:`q_x` and :math:`q_y`.
+        - ``self.T_roi``: Target values :math:`T(\mathbf{q})` at these q-vectors. If ``Target`` is ``None``, all zeros.
+        - ``self.W_roi``: Weights :math:`W_{\mathbf{q}}` of the structure-factor term (all ones for ``s_trend='hard'``).
+        - ``self.sumW_roi``: Sum of the weights (scalar), :math:`\sum_{\mathbf{q}} W_{\mathbf{q}}`.
 
         Further attributes:
 
-        - ``self.Sq``: Structure factor of the initial positions on the full grid of shape ``(3, n_ky, 2*n_kx - 1)``, in the form ``[kx, ky, S(kx,ky)]`` (see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`).
+        - ``self.Sq``: Structure factor of the initial positions on the full grid of shape ``(3, n_ky, 2*n_kx - 1)``, in the form :math:`[q_x, q_y, \tilde{S}(q_x, q_y)]` (see :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`).
         - ``self._Vtab``, ``self._r_cut``: Table ``(r, V, dV/dr)`` of the pair weights :math:`V(r)` and the distance beyond which it is set to zero, see :meth:`build_vtable`. If ``D0`` is ``0`` (or ``None``), ``self._Vtab`` is ``None``.
 
         Parameters
         ----------
         q_f : float
             Maximum :math:`q` value in the ROI :math:`q_i < |q| < q_f`.
-            If ``Target`` = ``None``: :math:`S(q_i < |q| < q_f) = 0` (Stealthy HuD).
+            If ``Target`` = ``None``: :math:`\tilde{S}(q_i < |q| < q_f) = 0` (Stealthy HuD).
 
         q_f2 : float, optional
             Maximum :math:`q` value along the y direction. If ``None``, uses ``q_f``. Only used if ``mode`` = ``'rect'``.
@@ -520,9 +522,9 @@ class Optimization:
             Shape of the ROI in the reciprocal space. Currently allowed inputs are ``'radial'`` and ``'rect'``.
 
         s_trend : str, default: 'hard'
-            Shape of the structure factor weights :math:`W_{\mathbf{k}}`, see :meth:`weights_sterm`. The ROI itself is always sharp.
+            Shape of the structure factor weights :math:`W_{\mathbf{q}}`, see :meth:`weights_sterm`. The ROI itself is always sharp.
             Possible inputs: ``'hard'`` (all weights equal to one) and ``'soft'``
-            (:math:`W_{\mathbf{k}} = e^{-(d_\mathrm{mean} |\mathbf{k}|/2)^2}`, i.e. smaller weights for large :math:`|\mathbf{k}|`).
+            (:math:`W_{\mathbf{q}} = e^{-(d_\mathrm{mean} |\mathbf{q}|/2)^2}`, i.e. smaller weights for large :math:`|\mathbf{q}|`).
 
         **kwargs : dict, optional
             Additional keyword arguments:
@@ -536,7 +538,7 @@ class Optimization:
         Returns
         -------
         idx : jax.Array
-            Array of shape ``(M,)`` containing indices into the flattened :math:`S(q)` grid. Will also be saved in ``self.kroi``.
+            Array of shape ``(M,)`` containing indices into the flattened :math:`\tilde{S}(q)` grid. Will also be saved in ``self.kroi``.
         """
         bsf = kwargs.get('batch_size_fac', 100)
         Sq = self.Distribution.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=bsf)
@@ -583,17 +585,17 @@ class Optimization:
 
         .. math::
 
-            V(r) = \sum_{\mathbf{k}} u_{\mathbf{k}} \cos(\mathbf{k}\cdot\mathbf{r})
+            V(r) = \sum_{\mathbf{q}} u_{\mathbf{q}} \cos(\mathbf{q}\cdot\mathbf{r})
 
-        The sum depends on the direction of :math:`\mathbf{r}`, since the k-grid is square.
-        Since ``u`` (approximately) only depends on :math:`|\mathbf{k}|`, it is replaced by its angular average,
-        for which the angular average of the cosine is the Bessel function :math:`J_0(|\mathbf{k}| r)`.
-        The ``u`` values are therefore summed in ``nbin`` shells of :math:`|\mathbf{k}|` first.
+        The sum depends on the direction of :math:`\mathbf{r}`, since the q-grid is square.
+        Since ``u`` (approximately) only depends on :math:`|\mathbf{q}|`, it is replaced by its angular average,
+        for which the angular average of the cosine is the Bessel function :math:`J_0(|\mathbf{q}| r)`.
+        The ``u`` values are therefore summed in ``nbin`` shells of :math:`|\mathbf{q}|` first.
         With this :math:`V(r)`, the overlap term in reciprocal space is approximately equal to a sum over pairs in real space:
 
         .. math::
 
-            \sum_{\mathbf{k}} u_{\mathbf{k}} \left( S_{\mathbf{k}} - 1 \right) \approx \frac{1}{N} \sum_{i \neq j} V(r_{ij})
+            \sum_{\mathbf{q}} u_{\mathbf{q}} \left( \tilde{S}_{\mathbf{q}} - 1 \right) \approx \frac{1}{N} \sum_{i \neq j} V(r_{ij})
 
         :math:`V(r)` is set to zero beyond its support (the last ``r`` with a non-negligible value :math:`V(r) > 10^{-8} V(0)`).
         The table ``(r, V, dV/dr)`` is saved in ``self._Vtab`` and the support in ``self._r_cut``.
@@ -601,11 +603,11 @@ class Optimization:
         Parameters
         ----------
         u : ~numpy.ndarray
-            Array of shape ``(K,)`` containing the Fourier coefficients of the pair weight on the full k-grid.
+            Array of shape ``(K,)`` containing the Fourier coefficients of the pair weight on the full q-grid.
             ``K = n_ky * (2*n_kx - 1)`` is the number of points of the grid (not the number ``M`` of points in the ROI).
 
         qdist : ~numpy.ndarray
-            Array of shape ``(n_ky, 2*n_kx - 1)`` containing the :math:`|\mathbf{k}|` of the full k-grid.
+            Array of shape ``(n_ky, 2*n_kx - 1)`` containing the :math:`|\mathbf{q}|` of the full q-grid.
             It is flattened inside the function and therefore has to match ``u``.
 
         D0g : float
@@ -615,7 +617,7 @@ class Optimization:
             Number of points of the radial grid on which :math:`V(r)` is tabulated, between ``0`` and ``r_max = min(L/2, 8 * D0g)``.
 
         nbin : int, default: 4000
-            Number of shells in :math:`|\mathbf{k}|` into which the coefficients ``u`` are grouped before the Bessel sum.
+            Number of shells in :math:`|\mathbf{q}|` into which the coefficients ``u`` are grouped before the Bessel sum.
         """
         kmag = np.asarray(qdist).ravel()
         uu   = np.asarray(u).ravel()
@@ -639,7 +641,7 @@ class Optimization:
     def objective_and_grad(self, pos, masked_pos, KX, KY, T,D0,**kwargs):
         r"""
         Computes the objective function :math:`\varphi` and its gradient :math:`\frac{\partial \varphi}{\partial \mathbf{r}_i}`
-        with respect to the positions, evaluated on the ROI k-points only (see :meth:`build_roi`).
+        with respect to the positions, evaluated on the ROI q-points only (see :meth:`build_roi`).
         The objective consists of the structure-factor term and, if ``D0`` is not zero, the overlap term:
 
         .. math::
@@ -652,13 +654,13 @@ class Optimization:
 
         The overlap term is only added if ``D0`` is not zero and the overlap table has been built in :meth:`build_roi`
         (which requires ``D0 > 0``).
-        The number of particles :math:`N` in the structure factor :math:`S(\mathbf{k})` includes the masked particles,
+        The number of particles :math:`N` in the structure factor :math:`\tilde{S}(\mathbf{q})` includes the masked particles,
         :math:`N = N_{\text{pos}} + N_{\text{masked}}`.
 
-        The weights :math:`W_{\mathbf{k}}` of :math:`\varphi_S` are not arguments, but taken from ``self.W_roi`` and ``self.sumW_roi``
+        The weights :math:`W_{\mathbf{q}}` of :math:`\varphi_S` are not arguments, but taken from ``self.W_roi`` and ``self.sumW_roi``
         (see :meth:`build_roi`). Therefore ``KX``, ``KY`` and ``T`` have to be the ROI arrays ``self.KX_roi``, ``self.KY_roi``
         and ``self.T_roi`` (same order and length).
-        For the optimized positions, the phases :math:`\mathbf{k} \cdot \mathbf{r}_i` are wrapped to :math:`[-\pi, \pi]`,
+        For the optimized positions, the phases :math:`\mathbf{q} \cdot \mathbf{r}_i` are wrapped to :math:`[-\pi, \pi]`,
         and the sines, cosines and their sums over the particles are evaluated in single precision (``float32``).
         The masked positions are evaluated in double precision.
 
@@ -671,10 +673,10 @@ class Optimization:
             Array of shape ``(N_masked, 2)`` containing the positions that remain unchanged in the optimization.
 
         KX : ~numpy.ndarray
-            Array of shape ``(M,)`` containing the kx values for evaluating the objective.
+            Array of shape ``(M,)`` containing the :math:`q_x` values for evaluating the objective.
 
         KY : ~numpy.ndarray
-            Array of shape ``(M,)`` containing the ky values for evaluating the objective.
+            Array of shape ``(M,)`` containing the :math:`q_y` values for evaluating the objective.
 
         T : ~numpy.ndarray
             Array of shape ``(M,)`` containing the target values for the structure factor.
@@ -686,7 +688,7 @@ class Optimization:
         **kwargs : dict, optional
             Valid keyword arguments are:
 
-            - ``chunk_size`` (int, default: ``0``): Number of k-points to be evaluated in each chunk. ``0`` means no chunking.
+            - ``chunk_size`` (int, default: ``0``): Number of q-points to be evaluated in each chunk. ``0`` means no chunking.
 
             - ``g_weight`` (float, default: ``1.0``): Prefactor of the pair-correlation term :math:`\varphi_g` in the objective function.
 
@@ -765,8 +767,8 @@ class Optimization:
         ----------
         Sq_target : ~numpy.ndarray
             1D target function for the optimization. Array of shape ``(N, 2)`` prepared as ``[q, S_target(q)]``.
-            The point :math:`S(0) = 0` is added in front.
-            Caution: ``Sq_target`` must reach the corners of the k-grid, otherwise the interpolation fails.
+            The point :math:`\tilde{S}(0) = 0` is added in front.
+            Caution: ``Sq_target`` must reach the corners of the q-grid, otherwise the interpolation fails.
             They lie at about :math:`\sqrt{2}` ``self.Qmax`` and can be slightly beyond it, so leave some margin.
 
         **kwargs : dict, optional
@@ -777,7 +779,7 @@ class Optimization:
         Returns
         -------
         Target : ~numpy.ndarray
-            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in the form ``[kx, ky, S_target(kx, ky)]``,
+            Array of shape ``(3, n_ky, 2*n_kx - 1)`` in the form :math:`[q_x, q_y, \tilde{S}_\mathrm{target}(q_x, q_y)]`,
             which can be used as ``Target`` of the :class:`Optimization`.
         """
         Sq_ = np.vstack([np.array([0,0]),Sq_target]) # Added S(0)=0 for full interpolation range
