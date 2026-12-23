@@ -22,39 +22,44 @@ Materials <basics/materials>
 Saving Distributions <basics/saving_distributions>
 ```
 
-### Generation
-
-#### Point Distributions
+### Generating Distributions
 
 ```{toctree}
 :maxdepth: 1
 
 Monte Carlo Solver <point_distributions/points_from_pair_potentials>
-Collective Coordinate Method <point_distributions/point_distribution_optimization>
 Hyperuniformity <point_distributions/hyperuniformity>
-Multi-Hyperuniformity <point_distributions/multi-hyperuniformity>
+Points to Pores 1 <phase_distributions/points_to_pores_1>
+Points to Pores 2 <phase_distributions/points_to_pores_2>
+Surface Textures <phase_distributions/surface_textures>
 ```
 
-#### Phase Distributions
+### Optimization
 
 ```{toctree}
 :maxdepth: 1
 
-Points to Pores 1 <phase_distributions/points_to_pores_1>
-Points to Pores 2 <phase_distributions/points_to_pores_2>
-Surface Textures <phase_distributions/surface_textures>
-Phase Field Crystal <phase_distributions/phase_field_crystal>
+Collective Coordinate Method <point_distributions/point_distribution_optimization>
+Multi-Hyperuniformity <point_distributions/multi-hyperuniformity>
 Designing Two-Phase Media <phase_distributions/phase_distribution_optimization>
 ```
 
-### Physics Simulation
+### Physics Solvers
+
+```{toctree}
+:maxdepth: 1
+
+Phase Field Crystal <phase_distributions/phase_field_crystal>
+Mechanical Testing of Porous Media <mechanics/mechanical_testing_porous_media>
+```
+
+### Optics
 
 ```{toctree}
 :maxdepth: 1
 
 Photonic Band Gap <optics/photonic_band_gap>
 Structural Color <optics/structural_color>
-Mechanical Testing of Porous Media <mechanics/mechanical_testing_porous_media>
 ```
 
 ### Analysis
