@@ -10,12 +10,16 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
+import tomllib
+from pathlib import Path
+
 project = 'TOSTADA'
 copyright = '2026, Martin Luther Universität'
 author = 'Prerak Dhawan'
-release = '0.4.0'
 
-html_title = "Tostada Documentation"
+with open(Path(__file__).parents[1] / "pyproject.toml", "rb") as f:
+    release = tomllib.load(f)["project"]["version"]
+
 
 root_doc = "index"
 

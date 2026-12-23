@@ -1,5 +1,7 @@
 # API Reference
 
+**Release:** {sub-ref}`release`
+
 This page is an overview of the relevant classes and functions of TOSTADA. For an easier introduction have a look at {doc}`Getting Started </tutorials/basics/getting_started>`.
 
 Tostada currently defines systems into two categories:
