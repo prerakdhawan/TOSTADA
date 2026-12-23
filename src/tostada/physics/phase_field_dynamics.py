@@ -109,7 +109,7 @@ class PhaseField:
 
     resolution : float, default: 0.01
         Resolution of each pixel in µm.
-        Enters the dynamics only when scheme='semi_implicit', see ``scheme``.
+        Enters the dynamics only when ``scheme = 'semi_implicit'``, see ``scheme``.
 
     seed : int, optional
         Seed for :meth:`initialize_lattice` and :meth:`initialize_lattice_2`. If ``None``, defaults to ``12``.
@@ -117,15 +117,18 @@ class PhaseField:
     initial_state : ~numpy.ndarray, optional
         Initialized state of shape ``(N, N)`` or ``(N, N, N)``. If ``None``, :meth:`initialize_lattice_2` creates a random one.
 
-    scheme : 'euler' or 'semi_implicit', default: 'euler'
-        Time integrator. 
-        `'semi_implicit'` is spectral: wavevectors are built from `resolution`. gamma, q0 and D are in physical units (per micron), 
-        and the stiff linear term is treated implicitly, allowing a ~100x larger dt.
-        'euler' is the legacy explicit path. Its Laplacian is the 5-point stencil with unit grid spacing,
-        so `resolution` does NOT enter the dynamics and every length-carrying parameter is in PIXELS: 
-        gamma/resolution**2 and D/resolution**2 reproduce a physical run, and the interface width is sqrt(gamma) pixels, not microns.  
-        For the Swift-Hohenberg/PFC family q0 is in rad/pixel and the quench depth enters as r/q0**4, so the two schemes agree only at q0 = 1. 
-        Use 'semi_implicit' for quantitative work in physical units.
+    scheme : str, default: 'euler'
+        Time integrator.
+        ``'semi_implicit'`` is spectral: wave vectors are built from ``resolution``.
+        ``gamma``, ``q0`` and ``D`` are in physical units (per µm), and the stiff linear term is treated implicitly,
+        allowing a ~100x larger ``dt``.
+        ``'euler'`` is the legacy explicit path. Its Laplacian is the 5-point stencil with unit grid spacing,
+        so ``resolution`` does NOT enter the dynamics and every length-carrying parameter is in PIXELS:
+        ``gamma/resolution**2`` and ``D/resolution**2`` reproduce a physical run,
+        and the interface width is ``sqrt(gamma)`` pixels, not µm.
+        For the Swift-Hohenberg/PFC family ``q0`` is in rad/pixel and the quench depth enters as ``r/q0**4``,
+        so the two schemes agree only at ``q0 = 1``.
+        Use ``'semi_implicit'`` for quantitative work in physical units.
 
     Attributes
     ----------
@@ -214,7 +217,7 @@ class PhaseField:
 
         gamma : float
             Controls the spatial width of the transition regions between different phases.
-            In pixels**2: this route uses a unit-spacing Laplacian. See `scheme`.
+            In ``pixels**2``: this route uses a unit-spacing Laplacian. See ``scheme``.
 
         a : float, default: -1.0
             Parameter controlling the quadratic term in the double-well potential of the local free energy.
