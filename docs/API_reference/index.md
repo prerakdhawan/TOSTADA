@@ -480,6 +480,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
 ```{eval-rst}
     .. currentmodule:: tostada.util.materials
 
+    .. autoproperty:: Material.meep_medium
     .. automethod:: Material.Meep_medium
     .. automethod:: Material.meep_dispersion
     .. automethod:: Material.create_dispersion

@@ -23,6 +23,17 @@ class Material:
     Materials library of commonly used materials in optical and mechanical simulations.
     For optical simulations, the materials are saved using Lorentzian and Drude fitted oscillator parameters.
 
+    The following materials are predefined in ``tostada.util.materials``:
+
+    - ``AAO``: Anodized aluminum oxide (Al2O3), optical and mechanical data.
+    - ``aSi``: Amorphous silicon, optical data.
+    - ``Au``: Gold, optical data.
+    - ``Chitin``: Chitin, refractive index only.
+    - ``Concrete``: Concrete, mechanical data.
+    - ``Glass``: Glass (SiO2), optical data.
+    - ``ITO_front``, ``ITO_rear``: Indium tin oxide (ITO), optical data.
+    - ``Melanin``: Melanin, optical data.
+
     Parameters
     ----------
     name : str
@@ -78,7 +89,7 @@ class Material:
 
     @property                                                          
     def meep_medium(self):                                             
-        """meep.Medium built on first access."""    
+        """``meep.Medium`` built on first access."""    
         if self._meep_medium_cache is None:                            
             self._meep_medium_cache = self.Meep_medium()               
         return self._meep_medium_cache  
@@ -147,6 +158,11 @@ class Material:
         Meep_medium : meep.Medium, default: None
             Meep medium whose refractive index needs to be interpolated to the desired wavelengths.
             If ``None``, uses ``self.meep_medium``.
+
+        Returns
+        -------
+        nk_data : ~numpy.ndarray
+            Array of shape ``(N, 3)``: wavelength in µm, n and k.
         """
         Meep_medium = self.meep_medium if Meep_medium is None else Meep_medium
         ref_index = []

@@ -47,6 +47,11 @@ class Meep_geometry:
         **shape_kwargs : dict, optional
             Additional arguments required to parameterize the object like height of cylinders or upper radius for truncated cone etc.
             Refer to MEEP documentation for further details.
+
+        Returns
+        -------
+        geometry : list
+            List of meep geometrical objects.
         """
         geometry = [] if geometry_list is None else geometry_list
         if isinstance(self.distribution, PointDistribution):
@@ -82,7 +87,7 @@ class Meep_geometry:
         -------
         geometry : list
             List of meep geometrical objects. This can directly be used inside ``meep.Simulation()`` class.
-            Refer to ``photonic_band_gap_2D.ipynb`` for further details.
+            Refer to ``photonic_band_gap.ipynb`` for further details.
         """
 
         x0,y0,z0 = center[0], center[1], center[2]
@@ -130,7 +135,7 @@ class Meep_geometry:
         -------
         geometry : list
             List of meep geometrical objects. This can directly be used inside ``meep.Simulation()`` class.
-            Refer to ``photonic_band_gap_2D.ipynb`` for further details.
+            Refer to ``photonic_band_gap.ipynb`` for further details.
         """
         Lx,Ly = self.distribution.Lx,self.distribution.Ly
         Lz = 0 if self.distribution.Lz is None else self.distribution.Lz
