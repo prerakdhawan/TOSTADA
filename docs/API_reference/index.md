@@ -467,9 +467,9 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: homogenization_results.directional_properties
 ```
 
-## Optics
+## MEEP
 
-### MEEP media
+### MEEP Media
 
 ```{eval-rst}
 .. currentmodule:: tostada.util.materials
@@ -501,6 +501,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Meep_geometry.meep_geom_from_phasedist
 ```
 
+<!--
 ### Postprocessing MEEP fields
 
 ```{eval-rst}
@@ -521,6 +522,7 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. automethod:: Postprocess_fields.backscattered_efficiencies
     .. automethod:: Postprocess_fields.transmitted_efficiencies
 ```
+-->
 
 ### Saving MEEP fields
 
