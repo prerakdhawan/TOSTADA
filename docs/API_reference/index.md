@@ -186,6 +186,7 @@ The core classes for studying these distributions are:
 ```{eval-rst}
     .. currentmodule:: tostada.PhaseDistribution
 
+    .. automethod:: PhaseDistribution.RealSpaceCorrelations
     .. automethod:: PhaseDistribution.Hyperuniformity_data
     .. automethod:: PhaseDistribution.Dmean_from_q
     .. automethod:: PhaseDistribution.translational_order_metric
@@ -645,5 +646,11 @@ Standalone functions for correlation functions, hyperuniformity, analytical mode
     .. autofunction:: load_distribution
 ```
 -->
+
+## Utilities
+
+```{eval-rst}
+.. autofunction:: tostada.device_info
+```
 
 
