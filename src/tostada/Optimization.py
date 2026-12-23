@@ -16,7 +16,7 @@ class Optimization:
     r"""
     Constructs an optimizer class for a reciprocal-space optimization.
     Tunes the positions of the distribution to match a target structure factor in the specified masked region of interest (ROI)
-    :math:`q_i < |q| < q_f` while avoiding overlap in real space (:math:`g_2(r) = 0` for :math:`r <` ``D0``).
+    :math:`q_i < |q| < q_f` while avoiding overlap in real space (:math:`G_2(r) = 0` for :math:`r <` ``D0``).
 
     The optimizer is L-BFGS-B based using :class:`jaxopt.ScipyMinimize`.
     The objective function :math:`\varphi` is given by
@@ -97,7 +97,7 @@ class Optimization:
         Array of shape ``(N, 2)`` containing the initial positions of the scatterers before optimization.
 
     D0 : float
-        Distance to which the pair correlation function :math:`g_2(r)` is required to be zero.
+        Distance to which the pair correlation function :math:`G_2(r)` is required to be zero.
         Will be initialized to ``Distribution.diameter`` by the constructor.
 
     q_i : float
@@ -148,7 +148,7 @@ class Optimization:
             or if the largest component of the (projected) gradient is below ``tol``.
 
         D0 : float, optional
-            Distance to which the pair correlation function :math:`g_2(r)` is required to be zero. Currently used for avoiding overlap.
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. Currently used for avoiding overlap.
             If ``None``, uses ``self.D0``. If ``D0`` = ``0``, the optimization is unconstrained (no overlap/aggregation constraint).
 
         positions : ~numpy.ndarray, optional
@@ -230,7 +230,7 @@ class Optimization:
             as passed by the optimizer.
 
         D0 : float
-            Distance to which the pair correlation function :math:`g_2(r)` is required to be zero. Currently used for avoiding overlap.
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. Currently used for avoiding overlap.
             If ``D0`` = ``0``, the optimization is unconstrained (no overlap/aggregation constraint).
 
         **kwargs : dict, optional
@@ -267,7 +267,7 @@ class Optimization:
             Distance between two particles :math:`r_{ij}` (using minimum image convention).
 
         D0 : float
-            Distance :math:`D_0` to which the pair correlation function :math:`g_2(r)` is required to be zero.
+            Distance :math:`D_0` to which the pair correlation function :math:`G_2(r)` is required to be zero.
             For ``'linear'`` and ``'linear2'``, :math:`w(r) = 0` for :math:`r \geq D_0`.
             The weights of ``'exp'`` only decay and are never exactly zero (:math:`w(D_0) = e^{-2} \approx 0.14`).
 
@@ -304,7 +304,7 @@ class Optimization:
             Distance between two particles :math:`r_{ij}` (using minimum image convention).
 
         D0 : float
-            Distance :math:`D_0` to which the pair correlation function :math:`g_2(r)` is required to be zero.
+            Distance :math:`D_0` to which the pair correlation function :math:`G_2(r)` is required to be zero.
             For ``'linear'`` and ``'linear2'``, the derivative is 0 for :math:`r \geq D_0`.
 
         trend : str, default: 'linear'
@@ -408,7 +408,7 @@ class Optimization:
             Array of shape ``(N_masked, 2)`` containing the positions that remain unchanged in the optimization.
 
         D0 : float
-            Distance :math:`D_0` to which the pair correlation function :math:`g_2(r)` is required to be zero.
+            Distance :math:`D_0` to which the pair correlation function :math:`G_2(r)` is required to be zero.
             Currently used for avoiding overlap. Has to be larger than ``0``.
             If the table :math:`V(r)` is used, ``D0`` only sets the softening of the distance for :math:`r \to 0`
             (:math:`r \to \sqrt{r^2 + (10^{-3} D_0)^2}`).
@@ -531,7 +531,7 @@ class Optimization:
 
             - ``batch_size_fac`` (int, default: ``100``): Factor by which to multiply the default batch size. Is passed to :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`, see its documentation for details.
 
-            - ``D0`` (float, default: ``self.D0``): Distance to which the pair correlation function :math:`g_2(r)` is required to be zero. If ``0`` (or ``None``), the overlap constraint is not used.
+            - ``D0`` (float, default: ``self.D0``): Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. If ``0`` (or ``None``), the overlap constraint is not used.
 
             - ``g_trend`` (str, default: ``'linear'``): Shape of the pair-correlation weights :math:`w(r)`, from which :math:`V(r)` is built, see :meth:`weights_gterm` for valid inputs.
 
@@ -611,7 +611,7 @@ class Optimization:
             It is flattened inside the function and therefore has to match ``u``.
 
         D0g : float
-            Distance to which the pair correlation function :math:`g_2(r)` is required to be zero.
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero.
 
         nr : int, default: 4000
             Number of points of the radial grid on which :math:`V(r)` is tabulated, between ``0`` and ``r_max = min(L/2, 8 * D0g)``.
@@ -682,7 +682,7 @@ class Optimization:
             Array of shape ``(M,)`` containing the target values for the structure factor.
 
         D0 : float
-            Distance to which the pair correlation function :math:`g_2(r)` is required to be zero. Currently used for avoiding overlap.
+            Distance to which the pair correlation function :math:`G_2(r)` is required to be zero. Currently used for avoiding overlap.
             If ``D0`` = ``0``, the optimization is unconstrained (no overlap/aggregation constraint).
 
         **kwargs : dict, optional

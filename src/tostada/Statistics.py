@@ -246,8 +246,8 @@ def tau(array, spectrum_type='Sq', pad=0 , dim = 2, q_max=None, pre_factor=1, **
     Computes the translational order metric :math:`\tau` from an angular-averaged structure factor or spectral density.
     Quantifies translational order in the system.
 
-    For a point distribution, :math:`\tau` measures the mean squared deviation of the pair correlation function :math:`g_2` from the
-    ideal gas, :math:`h = g_2 - 1`. By Parseval's theorem it can be computed from the structure factor :math:`\tilde{S}(q)`:
+    For a point distribution, :math:`\tau` measures the mean squared deviation of the pair correlation function :math:`G_2` from the
+    ideal gas, :math:`h = G_2 - 1`. By Parseval's theorem it can be computed from the structure factor :math:`\tilde{S}(q)`:
 
     .. math::
 

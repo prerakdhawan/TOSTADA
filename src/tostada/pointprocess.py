@@ -886,7 +886,7 @@ class Pointprocess:
 
             - ``delta_z`` (float, default: ``None``): Separate trial displacement along z, for confined 3D systems.
 
-            - ``stride`` (int, default: ``0``): Store a configuration every ``stride`` production sweeps in ``self.mc.samples``, for ensemble averages of :math:`\tilde{S}(q)` or :math:`g_2(r)`.
+            - ``stride`` (int, default: ``0``): Store a configuration every ``stride`` production sweeps in ``self.mc.samples``, for ensemble averages of :math:`\tilde{S}(q)` or :math:`G_2(r)`.
 
             - ``report_every`` (int, default: ``500``): Print energy and acceptance every this many sweeps. ``0`` silences it.
 
