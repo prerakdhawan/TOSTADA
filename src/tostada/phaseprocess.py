@@ -13,13 +13,32 @@ import scipy.spatial
 from sys import exit
 
 class Phaseprocess:
-    """
-    Create a phase definition for a given volume fraction, size, resolution in 2D/3D. 
-    This can be used to create common phase distributions (tostada.PhaseDistribution) obtained from a point distribution (tostada.PointDistribution object)
-    or one obtained from Gaussian random fields.
+    r"""
+    Create a phase process for a given volume fraction, box size, resolution and characteristic length in 2D/3D.
+    It can be used to generate common phase distributions (:class:`~tostada.PhaseDistribution.PhaseDistribution`),
+    e.g. from point distributions, Boolean models, Gaussian random fields or phase-field models.
 
+    Parameters
+    ----------
+    volumefraction : float
+        Target volume fraction :math:`\phi \in [0, 1]` of the solid phase, represented by pixel value ``1``.
+
+    BoxSize : float or list
+        Size of the computational domain along each axis as ``[Lx, Ly]`` (2D) or ``[Lx, Ly, Lz]`` (3D).
+        If ``BoxSize`` is scalar, ``self.BoxSize`` will be set to ``[Lx, Lx]`` (2D) or ``[Lx, Lx, Lx]`` (3D).
+
+    resolution : float
+        Resolution of each pixel/voxel in the same unit as ``BoxSize``.
+        The pixel count along each axis is therefore given by ``BoxSize/resolution``.
+
+    characteristic_length : float
+        Typical length scale :math:`\ell` of the microstructure.
+        Meaning depends on the method used to create a :class:`~tostada.PhaseDistribution.PhaseDistribution` object.
+
+    is_3D : bool, default: False
+        If ``True``, the microstructure is 3D. Otherwise, it is 2D.
     """
-    def __init__(self, volumefraction,BoxSize,resolution,characteristic_length=None,is_3D=False):
+    def __init__(self, volumefraction, BoxSize, resolution, characteristic_length, is_3D=False):    
         self.volumefraction = volumefraction
         self.characteristic_length = characteristic_length
         self.is_3D = is_3D
@@ -28,86 +47,112 @@ class Phaseprocess:
         if (np.asarray(BoxSize).shape == ()):
             self.BoxSize = [BoxSize]*(2*(np.logical_not(self.is_3D))+3*(self.is_3D))
 
-    def GRF_microstructure(self,params,options=['gaussian'],binarize=True):
+    def GRF_microstructure(self, params, options=['gaussian'], binarize=True):
         """
-        Generate a porous media (tostada.PhaseDistribution object) using 2D/3D Excursion sets of Gaussian Random Fields (GRF). 
-        Since GRFs are continuous, thresholding is done to get desired volume fraction using standard normal distribution.
+        Generate a porous medium (:class:`~tostada.PhaseDistribution.PhaseDistribution` object)
+        using 2D/3D excursion sets of Gaussian Random Fields (GRF),
+        computed with :func:`~tostada.GaussianRandomFunction.generate_grf` (see its documentation for further details).
 
         Parameters
         ----------
-        params : list of floats
-            List of parameters for each `options`.
-        options : list of strings
-            Options for covariance functions for covariances for each param. See Statistics.py for reference.
+        params : list of float
+            Parameters defining the perturbations to the perfect sinc correlation.
+            One value for each entry in ``options``, in the same order.
+
+        options : list of str, optional
+            Covariance functions for each entry in ``params``, which are multiplied with the sinc correlation.
+            See :func:`~tostada.Statistics.rho_analytic` for the valid options. Default: ``['gaussian']``.
+
+        binarize : bool, default: True
+            If ``True``, the generated GRF image will be binarized to create a two-phase microstructure.
+            The threshold is chosen such that phase ``1`` has the fraction ``self.volumefraction``.
+            Otherwise, the returned object holds the continuous GRF (zero mean, unit variance).
 
         Returns
         -------
-
-        PhaseDistribution object
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            The generated two-phase or continuous microstructure.
         """
         correlation_length=self.characteristic_length
         image = grf.generate_grf(self.BoxSize,self.resolution,correlation_length,params,is_3D=self.is_3D,options=options)
         if (binarize):
             image = np.where(image>-norm.ppf(self.volumefraction),1,0)
-        return PhaseDistribution(image,self.resolution)
+        return PhaseDistribution(image, self.resolution)
 
     def microstructure_from_pointdistribution(self, type, diameter, ax=None,
-                                              is_periodic=False, correlation_length=0, shape=None, is_porous=True,**kwargs):
-        """
-        Generate a two-phase heterogeneous media from a pre-defined point-distribution in 2D/3D. 
-        Replaces the point-distribution with identical objects or pores with well-defined statistical properties accesible via tostada.PhaseDistribution.
-        
+                                              is_periodic=False, correlation_length=0, shape=None, is_porous=True, **kwargs):
+        r"""
+        Generate a two-phase heterogeneous medium from a :class:`~tostada.PointDistribution.PointDistribution` in 2D/3D.
+        Replaces the :class:`~tostada.PointDistribution.PointDistribution` with identical objects or pores
+        with well-defined statistical properties accessible via :class:`~tostada.PhaseDistribution.PhaseDistribution`.
+        The :class:`~tostada.PhaseDistribution.PhaseDistribution` is computed via
+        :meth:`PointDistribution.Phaseobject <tostada.PointDistribution.PointDistribution.Phaseobject>`,
+        see its documentation for details.
+
         Parameters
         ----------
-        type : string
-            Type of the point distribution to be used. Currently available options: 
-                'perturbed-rect': Perturbed rectangular lattice
-                'perturbed-hex' : Perturbed hexagonal lattice
-                'rsa' : Random Sequential Adsorption process
-                'poisson' : Poissonian process. Used in Boolean overlapping discs/spheres
-        
-        ax : float
-            Mean inter-object or inter-pore distance between objects/pores. If None, uses self.characteristic_length 
-        
+        type : str
+            Type of the point distribution to be used. Currently available options:
+
+            - ``'perturbed-rect'``: Perturbed rectangular lattice computed with :meth:`~tostada.pointprocess.Pointprocess.rect_lattice`
+
+            - ``'perturbed-hex'``: Perturbed hexagonal lattice computed with :meth:`~tostada.pointprocess.Pointprocess.hex_lattice`
+
+            - ``'rsa'``: Random Sequential Adsorption process, computed with :meth:`~tostada.pointprocess.Pointprocess.RandomSequentialAdsorption`
+
+            - ``'poisson'``: Poissonian process, computed with :meth:`~tostada.pointprocess.Pointprocess.poisson`. Used in Boolean overlapping discs/spheres
+
         diameter : float
-            Diameter of the object/pore
-                
-        is_periodic : Bool : optional
-            Boundary condition for the phase distribution. If False, avoids any pores/objects within a distance of 'ax' from the boundary. 
-            If True, creates periodic-boundaries.
-        
-        shape : str or numpy.ndarray, optional
-            Shape of the objects/pores. If None, the pores/object are spheres in 3D and disks in 2D.
-            'square' and 'diamond' work in both 2D and 3D (cube and octahedron respectively).
-            'triangle', 'pentagon' and 'hexagon' are 2D only.
-            A boolean array may also be passed and is used directly as the footprint,
-            in which case ``diameter`` sets only the boundary padding.
-        
-        is_porous : bool, optional
-            Whether the distribution is collection of objects in the phase or collection of pores. Default : pores
-        
-        kwargs
-        ------
+            Diameter of the object/pore, used in the generation of the point distribution in :class:`~tostada.pointprocess.Pointprocess`.
 
-        ay : float : optional
-            Only used in lattice definitions. Inter-object/inter-pore distance for periodic distributions. If None, ay=ax (2D). 
+        ax : float, optional
+            Mean inter-object or inter-pore distance between objects/pores. If ``None``, uses ``self.characteristic_length``.
 
-        az : float : optional
-            Only used in lattice definitions. Inter-object/inter-pore distance for periodic distributions. If None, az=ax (3D) if self.is_3D else None
+        is_periodic : bool, default: False
+            Boundary condition for the phase distribution. If ``False``, objects/pores whose center is closer than
+            ``diameter/2`` plus 5 pixels to the boundary are discarded. If ``True``, creates periodic boundaries.
 
-        noise : float : optional
-            Un-correlated noise to each point in 2D/3D. Only used in lattice definitions and hence normalized to lattice constant. Default: 0
-        
-        sdev : float : optional
-            Standard deviation of the histogram used in the RSA process. Default: 0.06 microns.
+        correlation_length : float, default: 0
+            Length of the correlated noise, normalized to lattice constant. Only used for ``type`` = ``'perturbed-rect'``.
+            Only has an effect if ``noise > 0``.
 
-        correlation_length : float : optional
-            Length of the correlated noise. Only used in lattice definitions and hence normalized to lattice constant. Default: 0
+        shape : str or ~numpy.ndarray, optional
+            Shape of the objects/pores. If ``None``, the pores/objects are spheres in 3D and disks in 2D.
+            ``'square'`` and ``'diamond'`` work in both 2D and 3D (cube and octahedron respectively).
+            ``'triangle'``, ``'pentagon'`` and ``'hexagon'`` are 2D only.
+            A 2D (3D if ``self.is_3D``) boolean array may also be passed and is used directly as the footprint,
+            in which case ``diameter`` sets only the boundary padding (and minimal distance between points if ``type`` = ``'rsa'``).
+
+        is_porous : bool, default: True
+            Whether the distribution is a collection of objects in the phase or a collection of pores. Default is pores.
+
+        **kwargs : dict, optional
+            Further options:
+
+            - ``ay`` (float, default: ``None``): Inter-object/inter-pore distance along the y-axis. Only used for ``type`` = ``'perturbed-rect'`` and ``'poisson'`` (where it sets the number of points). If ``None``, ``ay=ax``.
+
+            - ``az`` (float, default: ``None``): Inter-object/inter-pore distance along the z-axis (3D). Only used for ``type`` = ``'perturbed-rect'``, ``'poisson'`` (where it sets the number of points) and ``'perturbed-hex'`` with ``stacking='AAA'``. If ``None``, ``az=ax``.
+
+            - ``noise`` (float, default: ``0``): Uncorrelated noise to each point in 2D/3D. Only used in lattice definitions and hence normalized to lattice constant.
+
+            - ``stacking`` (str, default: ``'ABA'``): Only used for ``type`` = ``'perturbed-hex'``. Defines the stacking sequence for the hexagonal lattice. Valid options are ``'ABA'``, ``'AAA'`` and ``'ABC'``. See :meth:`~tostada.pointprocess.Pointprocess.hex_lattice` for details.
+
+            - ``sdev_histo`` (float, default: ``self.characteristic_length/10``): Standard deviation of the half-Gaussian used in the probability function. Only used for ``type`` = ``'rsa'``.
 
         Returns
         -------
-        PhaseDistribution object
-        
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            The two-phase heterogeneous medium.
+
+        Notes
+        -----
+        The phase distribution is generated from a point distribution created by a :class:`~tostada.pointprocess.Pointprocess` instance,
+        with parameters such as ``diameter``, ``ax``, ``ay``, ``az``
+        and the attributes (from the :class:`~tostada.phaseprocess.Phaseprocess` instance) ``self.BoxSize``
+        and ``self.is_3D`` passed to the constructor.
+
+        ``self.volumefraction`` is not used in this method. The resulting volume fraction is instead determined by
+        the particle density (set by ``ax``, ``ay`` and ``az``) and by ``diameter``.
         """
         ax = self.characteristic_length if ax is None else ax
         if (ax is None and self.characteristic_length is None):
@@ -130,51 +175,73 @@ class Phaseprocess:
             phase.invert_phases()
         return phase
 
-    def boolean_spheres(self,diameter,is_periodic=True,is_porous=False):
+    def boolean_spheres(self, diameter, is_periodic=True, is_porous=False):
         """
-        Boolean overlapping spheres in 3D: has closed-form statistics, useful for validating new descriptors.
-        
+        Creates Boolean overlapping spheres in 3D,
+        computed with :meth:`~tostada.phaseprocess.Phaseprocess.microstructure_from_pointdistribution` with ``type`` = ``'poisson'``.
+        Has closed-form statistics for ``is_periodic=True``, useful for validating new descriptors.
+        Note that the number of spheres is determined by ``self.characteristic_length`` and not ``self.volumefraction``.
+
         Parameters
         ----------
         diameter : float
-            Diameter of the object/pore
-        
-        is_periodic : Bool : optional
-            Boundary condition for the phase distribution. If False, avoids any pores/objects within a distance of 'self.characteristic_length' from the boundary.  If True, creates periodic-boundaries.
-        
-        is_porous : bool, optional
-            Whether the distribution is collection of objects in the phase or collection of pores. Default : spheres (3D)
-        
+            Diameter of the object/pore.
+
+        is_periodic : bool, default: True
+            Boundary condition for the phase distribution. If ``False``, objects/pores whose center is closer than
+            ``diameter/2`` plus 5 pixels to the boundary are discarded. If ``True``, creates periodic boundaries.
+
+        is_porous : bool, default: False
+            Whether the distribution is a collection of objects (``False``, spheres) or a collection of pores (``True``).
+
         Returns
         -------
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Two-phase medium of overlapping spheres.
 
-        PhaseDistribution object
-
+        Raises
+        ------
+        ValueError
+            If ``is_3D`` is ``False``.
         """
+        if self.is_3D == False:
+            raise ValueError("Boolean spheres can only be generated in 3D.")
+
         phase = self.microstructure_from_pointdistribution(type='poisson',diameter=diameter,is_periodic=is_periodic,is_porous=is_porous)
         return phase
     
     def boolean_discs(self,diameter,is_periodic=True,is_porous=False):
         """
-        Boolean overlapping discs in 2D: has closed-form statistics, useful for validating new descriptors.
-        
+        Creates Boolean overlapping discs in 2D,
+        computed with :meth:`~tostada.phaseprocess.Phaseprocess.microstructure_from_pointdistribution` with ``type`` = ``'poisson'``.
+        Has closed-form statistics for ``is_periodic=True``, useful for validating new descriptors.
+        Note that the number of discs is determined by ``self.characteristic_length`` and not ``self.volumefraction``.
+
         Parameters
         ----------
         diameter : float
-            Diameter of the object/pore
-        
-        is_periodic : Bool : optional
-            Boundary condition for the phase distribution. If False, avoids any pores/objects within a distance of 'self.characteristic_length' from the boundary.  If True, creates periodic-boundaries.
-        
-        is_porous : bool, optional
-            Whether the distribution is collection of objects in the phase or collection of pores. Default : dics (2D)
-        
+            Diameter of the object/pore.
+
+        is_periodic : bool, default: True
+            Boundary condition for the phase distribution. If ``False``, objects/pores whose center is closer than
+            ``diameter/2`` plus 5 pixels to the boundary are discarded. If ``True``, creates periodic boundaries.
+
+        is_porous : bool, default: False
+            Whether the distribution is a collection of objects (``False``, discs) or a collection of pores (``True``).
+
         Returns
         -------
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Two-phase medium of overlapping discs.
 
-        PhaseDistribution object
-
+        Raises
+        ------
+        ValueError
+            If ``is_3D`` is ``True``.
         """
+        if self.is_3D == True:
+            raise ValueError("Boolean discs can only be generated in 2D.")
+
         phase = self.microstructure_from_pointdistribution(type='poisson',diameter=diameter,is_periodic=is_periodic,is_porous=is_porous)
         return phase
 
@@ -184,50 +251,64 @@ class Phaseprocess:
                                 additional_func = None, additional_mufunc = None, compute_hyperuniformity = False,
                                 *args, **kwargs):
         """
-        Generate a PhaseDistribution object through a phase-field method simulation in `tostada.physics.phase_field_dynamics`. 
+        Generate a PhaseDistribution object through a phase-field method simulation in :class:`tostada.physics.phase_field_dynamics <tostada.physics.phase_field_dynamics.PhaseField>`. 
+        TODO : Not tested. Use :class:`tostada.physics.phase_field_dynamics <tostada.physics.phase_field_dynamics.PhaseField>` if gives an error.
 
         Parameters
         ----------
-
         model : str
-            The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms 
-            can be added so long as the gradients w.r.t phase distribution (or the Chemical Potential) are analytic.
-            Current available options are `cahn_hilliard`,`swift_hohenberg`,`ks_damped`,`pfc_hex`,`pfc_bcc`,`pfc_square`,`xpfc`
-        
-        threshold : float
-            threshold value for binarizing the phase field. If None, uses the volumefraction defined in the definition of phaseprocess. Default : None.
+            The basic free energy term that needs to be minimized. Since the phase evolution hinges on free-energy minimization, perturbative terms
+            can be added so long as the gradients w.r.t. phase distribution (or the Chemical Potential) are analytic.
+            Current available options are:
+
+            - ``'cahn_hilliard'``
+
+            - ``'swift_hohenberg'``
+
+            - ``'ks_damped'``
+
+            - ``'pfc_hex'``
+
+            - ``'pfc_bcc'``
+
+            - ``'pfc_square'``
+
+            - ``'xpfc'``
+
+        threshold : float, optional
+            Threshold value for binarizing the phase field. If ``None``, uses the ``volumefraction`` defined in the definition of :class:`~tostada.phaseprocess.Phaseprocess`. Default: ``None``.
 
         D : float, optional
-            Mobility or diffusion coefficient. Default: 1.0. A larger value implies faster simulation. For convergence, reduce dt appropriately.
+            Mobility or diffusion coefficient. Default: ``1.0``. A larger value implies faster simulation. For convergence, reduce ``dt`` appropriately.
 
-        num_iter : int, optional 
-            Number of time-stepping iterations. Default: 5000.
-        
-        dt : float, optional 
-            Time step size. Default: 0.001.
-        
-        frame_iter : int, optional 
-            Interval for saving, evaluating spectral density and plotting frames Default: 50. 
+        num_iter : int, optional
+            Number of time-stepping iterations. Default: ``5000``.
+
+        dt : float, optional
+            Time step size for each time iteration. Keep this small for stability. Note that different chemical potentials require different ``dt`` as the stiffness of the PDE is different for each case. Default: ``0.001``.    
+
+        frame_iter : int, optional
+            Interval for saving, evaluating spectral density and plotting frames. Default: ``50``.
             For 3D, keep this large as these are expensive evaluations and are only needed in few time steps.
-        
-        seed : int, optional, optional
+
+        seed : int, optional
             Seed for the random initialization. Change for different outcomes.
-        
-        initial_state : ndarray, optional
-            Initialized state. If None, creates a random one with self.seed 
 
-        scheme : str
-            Method for solving the PDE. Options : `euler` and `semi_implicit` (spectral; much faster). Default : `euler`.
+        initial_state : ~numpy.ndarray, optional
+            Initialized state. If ``None``, creates a random one with ``self.seed``.
 
-        dt : float
-            Time step for each time iteration. Keep this small for stability. 
-            NOTE: Different chemical potentials require different dt as the stiffness of the PDE is different for each case.
-        
-        additional_func : list
-            List of additional perturbative function to the `func` and its arguments. The list must be arranged as [function_name, argument1, argument2, ...]. Default : None
+        scheme : str, optional
+            Method for solving the PDE. Options: ``'euler'`` and ``'semi_implicit'`` (spectral; much faster). Default: ``'euler'``.
 
-        additional_mufunc : python function
-            Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through args and kwargs. Default : None 
+        additional_func : list, optional
+            List of additional perturbative function to the ``func`` and its arguments. The list must be arranged as ``[function_name, argument1, argument2, ...]``. Default: ``None``.
+
+        additional_mufunc : callable, optional
+            Perturbative python function for the chemical potential. Arguments and keyword arguments can be passed through ``args`` and ``kwargs``. Default: ``None``.
+
+        Returns
+        -------
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
         """
         N = int(self.BoxSize[0]/self.resolution)
         frame_iter = num_iter / 10 if frame_iter is None else frame_iter
@@ -240,14 +321,17 @@ class Phaseprocess:
         return phase
     
     def poisson(self):
-        """
-        Generate a two-phase poisson media in 2D/3D for the given volumefraction.
+        r"""
+        Generate a two-phase Poisson medium in 2D/3D for the given ``self.volumefraction`` :math:`\phi`.
+        Each pixel/voxel is independently assigned to phase ``1`` with probability :math:`\phi` and to phase ``0`` otherwise.
+        Since the pixels are uncorrelated, the medium is non-hyperuniform: the spectral density approaches a constant,
+        :math:`\tilde{\chi}_V(q) \to \phi (1 - \phi) \Delta x^d > 0` for :math:`q \to 0`, where :math:`\Delta x` is ``self.resolution``
+        and :math:`d` is the dimension.
 
         Returns
         -------
-
-        PhaseDistribution object
-        
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Two-phase Poisson medium.
         """
         rng = np.random.default_rng()
         img = rng.choice([0, 1], size=np.int32(np.array(self.BoxSize)/self.resolution), p=[1-self.volumefraction, self.volumefraction])
@@ -255,23 +339,28 @@ class Phaseprocess:
 
     def bandpass_microstructure(self, q0=None, dq=None, binarize=False):
         """
-        Band-limited random phase field. Generates a gaussian distribution with mean and retains only the spectral features inside the input band.
-        
+        Band-limited random phase field.
+        Generates a Gaussian white noise field
+        and filters it in reciprocal space to retain only the spectral features within the specified band.
+
         Parameters
         ----------
-        q0 : float
-            Central reciprocal-space frequency inside the annulus
-        
-        dq : float
-            Width of the annulus in the reciprocal-space
-        
-        binarize : bool
-            Binarizes the field to the `volumefraction` of the process. Default : False
-        
+        q0 : float, optional
+            Radius of the annulus in reciprocal space, i.e. the central wave number of the band.
+            Larger values correspond to smaller features in real space. If ``None``, ``2 * np.pi / self.characteristic_length`` is used.
+
+        dq : float, optional
+            Standard deviation of the Gaussian envelope in reciprocal space, i.e. the width of the annulus.
+            If ``None``, ``0.15 * q0`` is used.
+
+        binarize : bool, default: False
+            If ``True``, the generated field is binarized to match the specified ``volumefraction``.
+            If ``False``, the field remains continuous.
+
         Returns
         -------
-        PhaseDistribution
-
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            Band-limited random phase field.
         """
         p = 0.5 * (self.volumefraction - 0.5)
         if q0 is None and self.characteristic_length is None:
@@ -301,49 +390,104 @@ class Phaseprocess:
     def mode_expansion_microstructure(self, q0=None, symmetry='decagonal', mean=0.0, amp=1.0,
                                       center=None, radius=None, confinement=1.0, width=None,
                                       spread=0.0, phases='aligned', binarize=False, seed=None):
-        """
+        r"""
         Two-dimensional field built from the plane-wave shells of a crystal or quasicrystal, optionally confined to a circular seed:
- 
-            psi(r) = mean + amp * e(r) * sum_shells sum_j cos(q_s e_j . (r - r0) + phi_sj)
-            e(r)   = (1 - confinement) + confinement * (1 - tanh((|r - r0| - R) / width)) / 2
- 
-        Can be binarized to get a crystalline / quasicrystalline two-phase medium directly. Used for initialization in PhaseField to grow quasicrystals.
- 
+
+        .. math::
+
+            \psi(\mathbf{r}) = \text{mean} + \text{amp} \cdot \left[ e(\mathbf{r}) \, w(\mathbf{r}) - \langle e(\mathbf{r}) \, w(\mathbf{r}) \rangle \right],
+
+        where :math:`\langle \cdot \rangle` denotes the average over the box.
+        The envelope :math:`e(\mathbf{r})` confines the waves to a seed with center :math:`\mathbf{r}_0` and radius :math:`R`:
+
+        .. math::
+
+            e(\mathbf{r}) = (1 - \text{confinement}) + \text{confinement} \cdot \frac{1 - \tanh\left((|\mathbf{r} - \mathbf{r}_0| - R) / \text{width}\right)}{2}.
+
+        For ``spread = 0``, :math:`w(\mathbf{r})` is a sum of plane waves
+
+        .. math::
+
+            w(\mathbf{r}) = \sum_{\text{shells } s} \sum_j \cos\left(q_s \, \mathbf{n}_{sj} \cdot (\mathbf{r} - \mathbf{r}_0) + \phi_{sj}\right),
+
+        with wave numbers :math:`q_s`, directions :math:`\mathbf{n}_{sj}` and phases :math:`\phi_{sj}`.
+        For ``spread > 0``, :math:`w(\mathbf{r})` is Gaussian white noise filtered around the same wave vectors.
+
+        Can be binarized to get a crystalline / quasicrystalline two-phase medium directly.
+        Used for initialization in :class:`~tostada.physics.phase_field_dynamics.PhaseField` to grow quasicrystals.
+        Only implemented for 2D systems.
+
         Parameters
         ----------
-        q0 : float
-            Wave number of the first shell, in 1/(unit of BoxSize). If None, uses the 2pi / characteristic_length
-        symmetry : str
-            Key of LATTICE_MODES: 'hexagonal', 'square', 'decagonal', 'dodecagonal'.
-        mean, amp : float
-            Mean of the field (imposed exactly) and amplitude per cosine.
-        center : (float, float), optional
-            Seed centre r0, in the same units and 0..BoxSize convention as the PhaseDistribution. 
-            Default: box centre. Distances are periodic (minimum image), so a seed near an edge wraps around.
+        q0 : float, optional
+            Wave number of the first shell, in 1/(unit of ``self.BoxSize``). If ``None``,
+            uses ``2 * np.pi / self.characteristic_length``.
+
+        symmetry : str, default: 'decagonal'
+            Symmetry of the pattern. Sets the directions of the plane waves and the wave numbers of the shells:
+
+            - ``'square'``: 4-fold crystal. Shells at :math:`q_0` and :math:`\sqrt{2}\, q_0`, the second rotated by 45°.
+
+            - ``'hexagonal'``: 6-fold crystal. A single shell at :math:`q_0`.
+
+            - ``'decagonal'``: 10-fold quasicrystal. Shells at :math:`q_0` and :math:`\tau q_0`, where :math:`\tau = (1 + \sqrt{5})/2` is the golden ratio.
+
+            - ``'dodecagonal'``: 12-fold quasicrystal. Shells at :math:`q_0` and :math:`2\cos(\pi/12)\, q_0 \approx 1.93\, q_0`, the second rotated by 15°.
+
+        mean : float, default: 0.0
+            Target average of the continuous field before binarization.
+
+        amp : float, default: 1.0
+            Amplitude per cosine, i.e. strength (contrast) of the waves.
+
+        center : tuple of float, optional
+            Center :math:`\mathbf{r}_0 = (x_0, y_0)` of the circular seed, in the same units as ``self.BoxSize``.
+            Coordinates range from ``0`` to ``self.BoxSize``. If ``None``, the box center is used.
+            Distances are periodic (minimum image), so a seed near an edge wraps around.
+
         radius : float, optional
-            Seed radius. Default: sqrt(2) * BoxSize
-        confinement : float in [0, 1]
-            1: waves only inside the seed, uniform `mean` outside.
-            0: waves everywhere (no seed).
+            Radius of the seed, in the same units as ``self.BoxSize``. If ``None``, it is set to ``np.sqrt(2) * self.BoxSize[0]``,
+            which covers the entire box as long as :math:`L_y \leq \sqrt{7} L_x`.
+
+        confinement : float, default: 1.0
+            ``confinement`` :math:`\in [0, 1]`. Controls how strictly the waves are confined to the seed:
+
+            - ``1``: waves only inside the seed, uniform ``mean`` outside.
+
+            - ``0``: waves everywhere (no seed).
+
         width : float, optional
-            Width of the seed edge. Default: 0.2 wavelength of the first shell.
-        spread : float
-            0: sharp Bragg peaks, an ordered (quasi)crystal.
-            greater than 0: every peak is broadened into a Gaussian blob of this width in q, with
-            random phases. The result keeps the n-fold orientational order but has no
-            translational order (a disordered field with n-fold statistics).
-        phases : 'aligned' or 'random'
-            Only used for spread = 0. 'aligned' puts a symmetry centre at r0; 'random'
+            Width of the soft transition at the edge of the seed, in the same units as ``self.BoxSize``.
+            Smaller values give a sharper edge.
+            If ``None``, it is set to 0.2 wavelengths of the first shell, i.e. :math:`0.2 \cdot 2\pi / q_0`.
+
+        spread : float, default: 0.0
+            - ``0``: sharp Bragg peaks, an ordered (quasi)crystal.
+
+            - greater than ``0``: every peak is broadened into a Gaussian blob of this width in q, with random phases. The result keeps the n-fold orientational order but has no translational order (a disordered field with n-fold statistics).
+
+        phases : {'aligned', 'random'}, default: 'aligned'
+            Only used for ``spread = 0``. ``'aligned'`` puts a symmetry center at :math:`\mathbf{r}_0`; ``'random'``
             gives a shifted / phason-displaced member of the same structure.
-        binarize : bool
-            Threshold at the `volumefraction` quantile.
+
+        binarize : bool, default: False
+            Threshold at the ``1 - self.volumefraction`` quantile.
+
         seed : int, optional
             RNG seed for random phases / spread.
- 
+
         Returns
         -------
-        PhaseDistribution
-        
+        :class:`~tostada.PhaseDistribution.PhaseDistribution`
+            The resulting phase distribution with the specified confinement, spread, and seed parameters.
+
+        Raises
+        ------
+        ValueError
+            If both ``q0`` and ``self.characteristic_length`` are ``None``.
+
+        NotImplementedError
+            If the method is called for a 3D system.
         """
         if q0 is None and self.characteristic_length is None:
             raise ValueError("Both q0 and inter-feature distance cannot be undefined.")

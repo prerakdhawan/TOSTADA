@@ -1,0 +1,87 @@
+dl.py.class > dt {
+    background: #d989271b !important;
+    border-left: 4px solid #d96827;
+    border-top: #d96827 !important;
+}
+
+dl.py.method > dt,
+dl.py.function > dt {
+    background: #7e971b1b !important;
+    border-left: 4px solid #7e971b;
+    border-top: #7e971b !important;
+}
+
+dl.py.method > dt .sig-prename,
+dl.py.function > dt .sig-prename {
+    display: none;
+}
+
+.rst-content dl.field-list > dd li > p:has(+ ul),
+.rst-content dl.field-list > dd li > p:has(+ p + ul) {
+    display: inline;
+}
+
+.rst-content dl.field-list > dd {
+    margin-bottom: 16px !important;
+}
+
+.rst-content div[style] > p {
+    font-size: inherit;
+    font-weight: inherit;
+    color: inherit;
+}
+
+/* distance btw. arguments */
+.rst-content dl.field-list > dd > ul > li {
+    margin-bottom: 12px;
+}
+
+/* spacing for list items */
+.rst-content ul li {
+    margin-bottom: 12px;
+}
+
+.rst-content code.literal,
+.rst-content tt.literal {
+    color: inherit;
+    font-weight: normal;
+}
+
+.rst-content dl.field-list strong + code.xref,
+.rst-content dl.field-list strong + a > code.xref {
+    color: #ad442f !important;
+}
+
+/* sidebar: hide the class entries, keep the sections and their methods 
+.wy-menu-vertical li:has(> a[href$="#tostada.pointprocess.Pointprocess"]),
+.wy-menu-vertical li:has(> a[href$="#tostada.phaseprocess.Phaseprocess"]),
+.wy-menu-vertical li:has(> a[href$="#tostada.PointDistribution.PointDistribution"]),
+.wy-menu-vertical li:has(> a[href$="#tostada.PhaseDistribution.PhaseDistribution"]) {
+    display: none;
+}
+*/
+
+/* max width for nav content */
+.wy-nav-content {
+    max-width: 1200px; 
+}
+
+/* Parameter-signature: sets to normal style and inherits color */
+dt.sig,
+dt.sig .sig-paren,
+dt.sig .sig-name {
+    color: #333 !important; 
+}
+
+/* parameter name styling */
+em.sig-param > span.n:first-child {
+    color: #4e90bd;        /* nach Geschmack */
+    font-style: italic;
+}
+
+/* default value styling */
+em.sig-param .default_value {
+    color: #5e5e5e;
+}
+
+

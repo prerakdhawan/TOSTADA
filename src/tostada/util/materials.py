@@ -20,34 +20,54 @@ def _meep():
 #!#################################################### STILL IN DEVELOPMENT ###############################################
 class Material: 
     """
-    Materials library of commonly used materials in optical and mechanical simulations. 
+    Materials library of commonly used materials in optical and mechanical simulations.
     For optical simulations, the materials are saved using Lorentzian and Drude fitted oscillator parameters.
+
+    The following materials are predefined in ``tostada.util.materials``:
+
+    - ``AAO``: Anodized aluminum oxide (Al2O3), optical and mechanical data.
+    - ``aSi``: Amorphous silicon, optical data.
+    - ``Au``: Gold, optical data.
+    - ``Chitin``: Chitin, refractive index only.
+    - ``Concrete``: Concrete, mechanical data.
+    - ``Glass``: Glass (SiO2), optical data.
+    - ``ITO_front``, ``ITO_rear``: Indium tin oxide (ITO), optical data.
+    - ``Melanin``: Melanin, optical data.
 
     Parameters
     ----------
     name : str
-        Name of the material
+        Name of the material.
 
-    Description : str, optional
+    Description : str, default: None
         Description of experimental details of the measurement or any other details to be noted before using the dataset.
 
-    refractive index : float, optional
+    refractive_index : float, default: 1.0
         Wavelength-independent loss-less refractive index.
-    
-    optical_dispersions : [ N_oscillators x 3 ] ndarray
-            Optimal oscillator parameters fitted to experimental curves. 
-            For each of N oscillators, the 3 parameters are the ones parameterizing a Lorentzian oscillator. 
-            These parameters can be used directly to create a MEEP dispersive material using `self.meep_dispersion()`. 
-            If any frequency is zero, uses Drude Dispersion model instead. To get a wavelength-dependent dispersion from this, use `self.create_dispersion()`
 
-    youngs_modulus : float, optional 
+    optical_measurements : ~numpy.ndarray, default: None
+        Array of shape ``(N, 3)`` with the measured data: wavelength in µm, n and k.
+
+    optical_dispersions : ~numpy.ndarray, default: None
+        Array of shape ``(N_oscillators, 3)``. Optimal oscillator parameters fitted to experimental curves.
+        For each of N oscillators, the 3 parameters are the ones parameterizing a Lorentzian oscillator.
+        These parameters can be used directly to create a MEEP dispersive material,
+        using :meth:`self.meep_dispersion() <tostada.util.materials.Material.meep_dispersion>`.
+        If any frequency is zero, uses Drude Dispersion model instead.
+        To get a wavelength-dependent dispersion from this,
+        use :meth:`self.create_dispersion() <tostada.util.materials.Material.create_dispersion>`.
+
+    youngs_modulus : float, default: None
         Young's modulus of the material in N/m^2.
 
-    poisson_ratio : float, optional
+    poisson_ratio : float, default: None
         Poisson's ratio of the material.
-    
-    density : float, optional
+
+    density : float, default: None
         Mass density of the material in kg/m^3.
+
+    tensile_strength : float, default: None
+        Tensile strength of the material in N/m^2.
     """
 
     def __init__(self, name, Description=None, refractive_index=1.0,
@@ -69,14 +89,14 @@ class Material:
 
     @property                                                          
     def meep_medium(self):                                             
-        """meep.Medium built on first access."""    
+        """``meep.Medium`` built on first access."""    
         if self._meep_medium_cache is None:                            
             self._meep_medium_cache = self.Meep_medium()               
         return self._meep_medium_cache  
     
     def Meep_medium(self):
         """
-        Create a `meep.Medium` object with or without dispersion.
+        Create a ``meep.Medium`` object with or without dispersion.
         """
         mp = _meep()
         if (self.optical_dispersions is None):
@@ -86,18 +106,18 @@ class Material:
 
     def meep_dispersion(self):
         """
-        Returns a `meep.Medium()` object using lorentzian dispersions. 
-        The infinite frequency epsilon is taken from refractive index specified in the class definition. 
+        Returns a ``meep.Medium()`` object using lorentzian dispersions.
+        The infinite frequency epsilon is taken from refractive index specified in the class definition.
 
-        Parameters
-        ----------
-
-        optical_dispersion : [ N_oscillators x 3 ] ndarray
-            Optimal oscillator parameters fitted to experimental curves. 
-            For each of N oscillators, the 3 parameters are the ones parameterizing a Lorentzian oscillator ordered as [sigma_n , frequency_n, gamma_n]. 
-            These parameters can be used directly to create a MEEP dispersive material using `self.meep_dispersion()`. 
-            If any frequency is zero, uses Drude Dispersion model instead. To get a wavelength-dependent dispersion from this, use `self.create_dispersion()`
-
+        Uses ``self.optical_dispersions``, an array of shape ``(N_oscillators, 3)``.
+        Optimal oscillator parameters fitted to experimental curves.
+        For each of N oscillators,
+        the 3 parameters are the ones parameterizing a Lorentzian oscillator ordered as ``[sigma_n, frequency_n, gamma_n]``.
+        These parameters can be used directly to create a MEEP dispersive material,
+        using :meth:`self.meep_dispersion() <tostada.util.materials.Material.meep_dispersion>`.
+        If any frequency is zero, uses Drude Dispersion model instead.
+        To get a wavelength-dependent dispersion from this,
+        use :meth:`self.create_dispersion() <tostada.util.materials.Material.create_dispersion>`.
         """
         mp = _meep()
         num_lorentzians = self.optical_dispersions.shape[0]
@@ -132,10 +152,17 @@ class Material:
 
         Parameters
         ----------
-        wavelength : ndarray
-            Wavelength array (in microns). 
-        Meep_medium : meep.Medium, optional
-            Meep medium whose refractive index needs to be interpolated to the desired wavelengths. If None, uses self.meep_medium().
+        wavelength : ~numpy.ndarray
+            Array of shape ``(N,)``. Wavelength array (in µm).
+
+        Meep_medium : meep.Medium, default: None
+            Meep medium whose refractive index needs to be interpolated to the desired wavelengths.
+            If ``None``, uses ``self.meep_medium``.
+
+        Returns
+        -------
+        nk_data : ~numpy.ndarray
+            Array of shape ``(N, 3)``: wavelength in µm, n and k.
         """
         Meep_medium = self.meep_medium if Meep_medium is None else Meep_medium
         ref_index = []
