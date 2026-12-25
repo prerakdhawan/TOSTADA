@@ -2,6 +2,7 @@
 <img src="src/tostada/images/tostada_pic1.png" width="800">
 </div>
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25578100.svg)](https://doi.org/10.5281/zenodo.25578100)
 
 # TOolkit for Spatially TAilored Disordered Arrangements (TOSTADA)
 <!-- indroduction-start -->
@@ -114,7 +115,14 @@ pip install -e .[dev]
 
 ## 📚 Citation and Acknowledgements
 
-If you use this toolkit in your research, please cite the archived release (Zenodo DOI: *pending*) and the accompanying preprint (*coming soon*).
+If you use this toolkit in your research, please cite the archived release:
+
+> Dhawan, P., Mende, E., & Sprafke, A. (2026). *TOSTADA: TOolkit for Spatially
+> TAilored Disordered Arrangements*. Zenodo. https://doi.org/10.5281/zenodo.25578100
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25578100.svg)](https://doi.org/10.5281/zenodo.25578100)
+
+An accompanying preprint and article is in preparation.
 
 ## ☕ Contributing
 
