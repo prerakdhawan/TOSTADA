@@ -209,7 +209,6 @@ class PhaseDistribution:
         Converts pores (``self.image``) to inclusions and vice versa. Works in place
         and only for binary images - will overwrite non-binary image to binary.
         """
-        #TODO: [Code] logical_not destroys gray values and returns bool -> self.image = 1 - self.image.
         self.image = np.logical_not(self.image)
         return None
     
@@ -229,7 +228,6 @@ class PhaseDistribution:
         PhaseDistribution
             The selected region as a new phase distribution with the same ``resolution``.
         """
-        #TODO: shape? maybe old docs? should I renew them?
         xmin,xmax = Box[0]
         ymin,ymax = Box[1]
         if (self.ndim==3):
@@ -335,7 +333,6 @@ class PhaseDistribution:
             List of length ``M`` with ``RegionProperties`` objects (in pixel units), one per region. Properties e.g. area, perimeter,
             eccentricity, orientation, etc. can be accessed as attributes, see :func:`~skimage.measure.regionprops` for further details.
         """
-        #TODO: [Code] is_periodic=True raises TypeError (self.Lx[0]; x0, y0 also mix microns and pixels); np.bool fails on NumPy 1.25/1.26 -> bool.
         def isin_box(v):
             return np.logical_and(np.greater(v, coords_min ), np.less(v, coords_max ) )
         pad = kwargs.get('pad',0)

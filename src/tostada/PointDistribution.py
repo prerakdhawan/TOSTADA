@@ -1532,7 +1532,6 @@ class PointDistribution:
         pts : ~numpy.ndarray
             Array of shape ``(N, 2)``. Relaxed point distribution after applying Lloyd's algorithm.
         """
-        #TODO: Number of points not necessarily fixed
         if points is None:
             pts = self.positions.copy()[:,:2]  
         else:

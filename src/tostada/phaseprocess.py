@@ -252,7 +252,6 @@ class Phaseprocess:
                                 *args, **kwargs):
         """
         Generate a PhaseDistribution object through a phase-field method simulation in :class:`tostada.physics.phase_field_dynamics <tostada.physics.phase_field_dynamics.PhaseField>`. 
-        TODO : Not tested. Use :class:`tostada.physics.phase_field_dynamics <tostada.physics.phase_field_dynamics.PhaseField>` if gives an error.
 
         Parameters
         ----------
