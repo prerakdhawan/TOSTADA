@@ -140,7 +140,6 @@ The core classes for studying these distributions are:
 
     .. automethod:: PointDistribution.ReciprocalSpace
     .. automethod:: PointDistribution.Sk_jax_custom
-    .. automethod:: PointDistribution.nk_jax_custom
     .. automethod:: PointDistribution.SpectralDensity
     .. automethod:: PointDistribution.Hermitiansymmetry
     .. automethod:: PointDistribution.compute_principal_ACF
