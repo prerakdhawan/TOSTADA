@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0 - 2026-12-26
+
+### Added
+- Sphinx documentation in docs.
+- CITATIONS and Zenodo DOI.
+- setter for meep_medium in materials.
+- Added readthedocs.yaml.
+
+## Changed
+- README now has concept DOI.
+
+## Fixed 
+- batch_size keyword being ignored after the rename to batch_size_fac.
+
+## Deleted
+- Stale TODOs. Predates v0.11.0.
+- Collective densities from PointDistribution and API. Redundant and unused.
+
 ## 0.11.0 - 2026-12-23
 
 ### Added
@@ -11,7 +29,6 @@
 - Default computation of hyperuniformity turned off
 - Reworked lattice particle method elasticity: spring constants, affine periodic shifts, homogenization normalization and Reuss shear modulus.
 - Documented that scheme='euler' integrates in pixel units: resolution does not enter its dynamics, so gamma, D and q0 are per-pixel, and the two schemes coincide only at q0 = 1.
-- Corrected default factor in dmean_from_qpeak for triangular arrangements.
 
 ### Fixed
 - tau normalization in PhaseDistribution. Uses volume fraction and user-defined characteristic length.
