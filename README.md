@@ -45,7 +45,7 @@ Until the package is published on PyPI, install straight from GitHub
 pip install "git+https://github.com/prerakdhawan/TOSTADA"
 pip install "tostada[gpu] @ git+https://github.com/prerakdhawan/TOSTADA" # NVIDIA GPU (CUDA 12)
 ```
-For a reproducible install pinned to the archived release, append `@v0.11.0` to the URL.
+For a reproducible install pinned to the archived release, append `@v0.12.0` to the URL.
 
 `device_info()` should report a `CudaDevice` on a GPU installation and a `CpuDevice` otherwise. 
 
