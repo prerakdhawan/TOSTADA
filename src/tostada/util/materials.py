@@ -94,6 +94,15 @@ class Material:
             self._meep_medium_cache = self.Meep_medium()               
         return self._meep_medium_cache  
     
+    @meep_medium.setter
+    def meep_medium(self, medium):
+        """
+        Allows a pre-built `meep.Medium` (or None) to be assigned
+        directly, e.g. tost_mat.meep_medium = my_meep_medium.
+        Setting None resets the cache so it is rebuilt on next access.
+        """
+        self._meep_medium_cache = medium
+    
     def Meep_medium(self):
         """
         Create a ``meep.Medium`` object with or without dispersion.
