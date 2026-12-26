@@ -74,6 +74,7 @@ all = ["tostada[gpu,viz,dev,docs]"]
 [project.urls]
 Homepage = "https://github.com/prerakdhawan/TOSTADA" 
 Repository = "https://github.com/prerakdhawan/TOSTADA"
+Documentation = "https://tostada.readthedocs.io"
 Issues = "https://github.com/prerakdhawan/TOSTADA/issues"
 
 [tool.setuptools]                                                              

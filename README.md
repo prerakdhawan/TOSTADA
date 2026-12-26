@@ -3,12 +3,15 @@
 </div>
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25578100.svg)](https://doi.org/10.5281/zenodo.25578100)
+[![docs](https://img.shields.io/readthedocs/tostada)](https://tostada.readthedocs.io)
 
 # TOolkit for Spatially TAilored Disordered Arrangements (TOSTADA)
 <!-- indroduction-start -->
 _TOolkit for Spatially TAilored Disordered Arrangements (TOSTADA)_ is a GPU-enabled python package for **creating**, **simulating** and **analyzing** spatially disordered distributions with prescribed correlations in 2D/3D.
 The key idea behind `tostada` is to translate inverse-design and statistics tools specifically used in the context of disordered media to open-source physics-based solvers in an inter-operable manner.
 This repository brings together multiple computational strategies to explore the physics and geometry of complex disordered systems. Whether it is simulating wave propagation through disordered media, characterizing porous microstructure statistics, or using optimization tools to generate materials with tailored correlation functions — this toolkit has you covered.
+
+Full documentation: <https://tostada.readthedocs.io>
 <!-- indroduction-end -->
 
 ## 🔧 Features

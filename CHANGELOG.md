@@ -7,14 +7,15 @@
 - CITATIONS and Zenodo DOI.
 - setter for meep_medium in materials.
 - Added readthedocs.yaml.
+- Added documentation URL to project metadata.
 
-## Changed
+### Changed
 - README now has concept DOI.
 
-## Fixed 
+### Fixed 
 - batch_size keyword being ignored after the rename to batch_size_fac.
 
-## Deleted
+### Deleted
 - Stale TODOs. Predates v0.11.0.
 - Collective densities from PointDistribution and API. Redundant and unused.
 
