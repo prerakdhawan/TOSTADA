@@ -256,7 +256,7 @@ class PointDistribution:
             second column: angular average of :math:`\tilde{S}(q)`. Angular-average of the structure factor computed in Statistics.py.
         """
         dkx=2*np.pi/self.BoxSize[0] if dkx==None else dkx
-        batch_size_fac=kwargs.get('batch_size_fac',100)
+        batch_size_fac = kwargs.get('batch_size_fac', kwargs.get('batch_size', 100))
         self.Sq = self.Sk_jax_custom(kmax=kmax,batch_size_fac=batch_size_fac)
         self.Sq_averaged = stats.angular_average(self.Sq,dkx)
         self.Sq_averaged = self.Sq_averaged[~np.isnan(self.Sq_averaged).any(axis=1)] #removes nan elements
@@ -1505,7 +1505,7 @@ class PointDistribution:
 
     def SpectralDensity(self):
         r"""
-        Spectral density for the point distribution in 2D/3D when treated as disks/spheres.
+        Spectral density for the point distribution in 2D when treated as disks/spheres.
         Requires :meth:`ReciprocalSpace` to be called first. The form factor is currently that of a 2D disk.
 
         Returns
@@ -1515,14 +1515,15 @@ class PointDistribution:
             Spectral density for the point distribution, on the same q-grid as
             :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`.
         """
-        #TODO: value at k=0: the limit is pi*(diameter/2)^2, the code uses 2*pi*(diameter/2)^2.
-        #TODO: normalized with totalparticles, the spectral density usually uses the number density (particledensity). Check with Prerak.
-        #TODO: Sq might not be precomputed! Would just crash
+        if not hasattr(self, 'Sq'):
+            raise AttributeError('Run ReciprocalSpace() before SpectralDensity().')
+        if self.is_3D:
+            raise NotImplementedError('Form factor J is the 2D disc only.')
         Grid = np.linalg.norm(self.Sq[:-1],axis=0)
-        J = 2*np.pi*(self.diameter/2)**2*ss.jv(1,(self.diameter/2)*Grid) /((self.diameter/2)*Grid  )
-        J = np.where(Grid==0,2*np.pi*(self.diameter/2)**2,J)
-        #TODO: J currently only for 2D disks, not for 3D spheres.
-        Xq_j = J**2*self.Sq[-1]*self.totalparticles
+        J = 2*np.pi*(self.diameter/2)**2*ss.jv(1,(self.diameter/2)*Grid)/((self.diameter/2)*Grid)
+        J = np.where(Grid==0, np.pi*(self.diameter/2)**2, J)
+        rho = self.totalparticles/np.prod(self.BoxSize[:self.ndim])
+        Xq_j = J**2*self.Sq[-1]*rho
         return Xq_j
 
     def hyperuniformity_chi(self,Q,mode='circle'):

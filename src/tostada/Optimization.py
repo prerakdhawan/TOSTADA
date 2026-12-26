@@ -540,7 +540,7 @@ class Optimization:
         idx : jax.Array
             Array of shape ``(M,)`` containing indices into the flattened :math:`\tilde{S}(q)` grid. Will also be saved in ``self.kroi``.
         """
-        bsf = kwargs.get('batch_size_fac', 100)
+        bsf = kwargs.get('batch_size_fac', kwargs.get('batch_size', 100))
         Sq = self.Distribution.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=bsf)
         self.Sq = Sq # reuse for Gr
         qdist = jnp.hypot(Sq[0], Sq[1])
@@ -764,7 +764,7 @@ class Optimization:
         **kwargs : dict, optional
             Additional keyword arguments:
 
-            - ``batch_size`` (int, default: ``100``): Passed as ``batch_size_fac`` to :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`, see its documentation for details.
+            - ``batch_size_fac`` (int, default: ``100``): Passed as ``batch_size_fac`` to :meth:`~tostada.PointDistribution.PointDistribution.Sk_jax_custom`, see its documentation for details.
 
         Returns
         -------
@@ -774,7 +774,7 @@ class Optimization:
         """
         Sq_ = np.vstack([np.array([0,0]),Sq_target]) # Added S(0)=0 for full interpolation range
         Sq_int = interp1d(Sq_[:,0],Sq_[:,1])
-        batch_size_fac = kwargs.get('batch_size',100)
+        batch_size_fac = kwargs.get('batch_size_fac', kwargs.get('batch_size', 100))
         Target_grid = self.Distribution.Sk_jax_custom(kmax=self.Qmax,batch_size_fac=batch_size_fac)
         Sq_target_int = Sq_int(jnp.hypot(Target_grid[0],Target_grid[1]))
         return np.asarray([Target_grid[0], Target_grid[1], Sq_target_int])
